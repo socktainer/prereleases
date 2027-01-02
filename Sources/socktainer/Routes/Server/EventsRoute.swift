@@ -38,6 +38,8 @@ extension EventsRoute {
 
             let response = Response(status: .ok)
             response.headers.add(name: .contentType, value: "application/json")
+            let encoder = JSONEncoder()
+            encoder.userInfo[DockerEvent.withoutDeprecatedFields] = DockerEvent.dropsDeprecatedFields(apiVersion: req.parameters.get("version"))
 
             response.body = .init(asyncStream: { writer in
                 // Vapor queues a streaming response's head without flushing it,
@@ -57,7 +59,7 @@ extension EventsRoute {
                     return
                 }
                 for await event in stream where filter.matches(event) {
-                    if let json = try? JSONEncoder().encode(event) {
+                    if let json = try? encoder.encode(event) {
                         var buffer = req.application.allocator.buffer(capacity: json.count + 1)
                         buffer.writeBytes(json)
                         buffer.writeString("\n")

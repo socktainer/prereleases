@@ -27,7 +27,33 @@ public struct RESTNetworkSummary: Content {
     static let listing = CodingUserInfoKey(rawValue: "socktainer.network.listing")!
 
     private enum MobyKeys: String, CodingKey {
-        case ConfigOnly
+        case ConfigOnly, Status
+    }
+
+    /// moby's `Status` of an inspected network (API 1.52): how much of each subnet is used.
+    struct Status: Encodable {
+        struct IPAMStatus: Encodable {
+            let Subnets: [String: SubnetStatus]
+        }
+        struct SubnetStatus: Encodable {
+            let IPsInUse: Int
+            let DynamicIPsAvailable: Int
+        }
+        let IPAM: IPAMStatus
+    }
+
+    /// The addresses in use on each IPv4 subnet of `config`: the gateway and one per
+    /// container, out of the host addresses the prefix leaves.
+    static func status(subnets config: [NetworkIPAMConfig], containers: Int) -> Status {
+        var subnets: [String: Status.SubnetStatus] = [:]
+        for subnet in config.compactMap(\.Subnet) {
+            let parts = subnet.split(separator: "/")
+            guard parts.count == 2, parts[0].contains("."), let prefix = Int(parts[1]), (0...32).contains(prefix) else { continue }
+            let hosts = prefix >= 31 ? 0 : (1 << (32 - prefix)) - 2
+            let inUse = min(hosts, containers + 1)
+            subnets[subnet] = Status.SubnetStatus(IPsInUse: inUse, DynamicIPsAvailable: hosts - inUse)
+        }
+        return Status(IPAM: .init(Subnets: subnets))
     }
 
     /// moby's `network.Inspect` / `network.Summary` shape.
@@ -53,5 +79,8 @@ public struct RESTNetworkSummary: Content {
         try container.encode(Labels, forKey: .Labels)
         var moby = encoder.container(keyedBy: MobyKeys.self)
         try moby.encode(false, forKey: .ConfigOnly)
+        if encoder.userInfo[Self.listing] as? Bool != true {
+            try moby.encode(Self.status(subnets: IPAM.Config, containers: Containers?.count ?? 0), forKey: .Status)
+        }
     }
 }

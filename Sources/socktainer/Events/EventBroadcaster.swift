@@ -20,6 +20,33 @@ struct DockerEvent: Codable {
     let scope: String
     let time: Int
     let timeNano: UInt64
+
+    /// Set in an encoder's `userInfo` for a client of API 1.52 or later: moby dropped the
+    /// deprecated top-level `status`, `id` and `from` there. Older clients still get them.
+    static let withoutDeprecatedFields = CodingUserInfoKey(rawValue: "socktainer.event.withoutDeprecatedFields")!
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if encoder.userInfo[Self.withoutDeprecatedFields] as? Bool != true {
+            try container.encode(status, forKey: .status)
+            try container.encode(id, forKey: .id)
+            try container.encode(from, forKey: .from)
+        }
+        try container.encode(`Type`, forKey: .`Type`)
+        try container.encode(Action, forKey: .Action)
+        try container.encode(Actor, forKey: .Actor)
+        try container.encode(scope, forKey: .scope)
+        try container.encode(time, forKey: .time)
+        try container.encode(timeNano, forKey: .timeNano)
+    }
+
+    /// Whether a request made at API `version` (nil: no version in the path, so the current
+    /// one) is from a client that no longer expects the deprecated fields.
+    static func dropsDeprecatedFields(apiVersion version: String?) -> Bool {
+        guard let version else { return true }
+        let numbers = version.split(separator: ".").map { Int($0) ?? 0 }
+        return !numbers.lexicographicallyPrecedes([1, 52])
+    }
 }
 
 extension DockerEvent {
