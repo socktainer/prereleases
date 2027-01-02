@@ -17,7 +17,7 @@ struct StubsTCK {
         ("STB-009", .POST, "/plugins/create"),
         ("STB-010", .GET, "/plugins/privileges"),
         ("STB-011", .POST, "/plugins/pull"),
-        ("STB-012", .GET, "/plugins/{name}"),
+        ("STB-012", .DELETE, "/plugins/{name}"),
         ("STB-013", .POST, "/plugins/{name}/disable"),
         ("STB-014", .POST, "/plugins/{name}/enable"),
         ("STB-015", .GET, "/plugins/{name}/json"),
@@ -43,7 +43,7 @@ struct StubsTCK {
         ("STB-035", .GET, "/tasks"),
         ("STB-036", .GET, "/tasks/{id}"),
         ("STB-037", .GET, "/tasks/{id}/logs"),
-        ("STB-038", .GET, "/session"),
+        ("STB-038", .POST, "/session"),
     ]
 
     @Test func unsupportedEndpointsAnswerAnError() async throws {

@@ -6,10 +6,7 @@ import Testing
 @Suite struct CatalogTCK {
     /// Registered routes the Docker API does not have. Not a licence to add more: each is a
     /// deviation worth fixing.
-    static let nonStandard: Set<String> = [
-        "GET /plugins/{name}",  // the API has DELETE /plugins/{name} and GET /plugins/{name}/json
-        "GET /session",  // POST in the API (both: #619)
-    ]
+    static let nonStandard: Set<String> = []
     /// Registered routes deliberately left without a check, with the reason.
     static let unchecked: [String: String] = [:]
 
