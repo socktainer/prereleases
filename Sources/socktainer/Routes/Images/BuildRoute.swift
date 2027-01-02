@@ -167,17 +167,59 @@ extension BuildRoute {
         return totalBytesWritten
     }
 
+    /// Downloads the build context `remote` names. Only http(s): a Git repository, which Docker
+    /// also accepts there, is refused rather than fetched as a web page.
+    static func fetchRemoteContext(_ remote: String, logger: Logger) async throws -> Data {
+        guard let url = URL(string: remote), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host != nil,
+            !url.path.hasSuffix(".git")
+        else {
+            throw Abort(.badRequest, reason: "unsupported remote build context \(remote): only an http(s) URL of a Dockerfile or a tar archive")
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 60
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            throw Abort(.internalServerError, reason: "error downloading remote context \(remote): \(error.localizedDescription)")
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw Abort(.internalServerError, reason: "error downloading remote context \(remote): unexpected status \(status)")
+        }
+        logger.debug("Fetched remote build context \(remote): \(data.count) bytes")
+        return data
+    }
+
     /// Receives the build context into `tempContextDir` and extracts it, returning
     /// the directory to build from, or `"."` when no context was supplied. In that
     /// case, and on error, `tempContextDir` is removed before returning.
-    static func prepareBuildContext(_ req: Request, in tempContextDir: URL) async throws -> String {
+    ///
+    /// With `remote`, the context is fetched from that URL instead of read from the body, as
+    /// `docker build <URL>` asks: a tar archive (plain or gzip), or a single Dockerfile.
+    static func prepareBuildContext(_ req: Request, in tempContextDir: URL, remote: String? = nil) async throws -> String {
         do {
             // Create temporary directory for build context
             try FileManager.default.createDirectory(at: tempContextDir, withIntermediateDirectories: true, attributes: nil)
 
             // Write the body data to a temporary tar file using streaming
             let tarPath = tempContextDir.appendingPathComponent("context.tar")
-            let totalBytesWritten = try await Self.receiveBuildContext(req, into: tarPath)
+            let totalBytesWritten: Int
+            if let remote, !remote.isEmpty {
+                let fetched = try await Self.fetchRemoteContext(remote, logger: req.logger)
+                if RemoteBuildContext.kind(of: fetched) == .dockerfile {
+                    // The context is that one file, under the name `dockerfile` defaults to.
+                    let extractDir = tempContextDir.appendingPathComponent("context")
+                    try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true, attributes: nil)
+                    try fetched.write(to: extractDir.appendingPathComponent("Dockerfile"))
+                    return extractDir.path
+                }
+                try fetched.write(to: tarPath)
+                totalBytesWritten = fetched.count
+            } else {
+                totalBytesWritten = try await Self.receiveBuildContext(req, into: tarPath)
+            }
 
             guard totalBytesWritten > 0 else {
                 req.logger.warning("No data received in request body")
@@ -387,7 +429,7 @@ extension BuildRoute {
                 .appendingPathComponent("com.apple.container/builder")
             let tempContextDir = appSupportDir.appendingPathComponent(buildUUID)
 
-            let contextDir = try await Self.prepareBuildContext(req, in: tempContextDir)
+            let contextDir = try await Self.prepareBuildContext(req, in: tempContextDir, remote: query.remote)
 
             // Create streaming response for build output
             let body = Response.Body { writer in

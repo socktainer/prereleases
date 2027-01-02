@@ -298,8 +298,7 @@ struct ParametersTCK {
                 try await TCK.run("/usr/bin/curl", ["-s", "--max-time", "2", "http://127.0.0.1:\(port)/Dockerfile"]).out.hasPrefix("FROM")
             }
             try await TCK.check(
-                "PRM-105", .POST, "/build", query: ["t": tag, "remote": "http://127.0.0.1:\(port)/Dockerfile"],
-                knownIssue: "#631 build does not fetch a remote context"
+                "PRM-105", .POST, "/build", query: ["t": tag, "remote": "http://127.0.0.1:\(port)/Dockerfile"]
             ) {
                 !$0.text.contains("errorDetail")
             }
