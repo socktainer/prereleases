@@ -17,7 +17,6 @@ struct NetworkPruneRoute: RouteCollection {
         let filtersJSONString = String(data: filtersJSON, encoding: .utf8)
 
         var deletedNetworks: [String] = []
-        var errors: [String: String] = [:]
         do {
             let networks = try await networkClient.list(filters: filtersJSONString, logger: req.logger)
                 .filter { network in until.map { Self.wasCreated(network.Created, before: $0) } ?? true }
@@ -41,14 +40,10 @@ struct NetworkPruneRoute: RouteCollection {
                                 attributes: ["name": network.Name, "type": network.Driver]))
                     }
                 } catch {
-                    errors[network.Id] = String(describing: error)
                     req.logger.error("Failed to delete network \(network.Id): \(error)")
                 }
             }
-            let responseBody: [String: Any] = [
-                "NetworksDeleted": deletedNetworks,
-                "Errors": errors,
-            ]
+            let responseBody = Self.reply(deleted: deletedNetworks)
             let responseData = try JSONSerialization.data(withJSONObject: responseBody, options: [])
             if let broadcaster = req.application.storage[EventBroadcasterKey.self] {
                 // Docker prune events carry an empty Actor.ID and only a reclaimed attribute;
@@ -66,6 +61,11 @@ struct NetworkPruneRoute: RouteCollection {
 }
 
 extension NetworkPruneRoute {
+    /// moby's reply: the deleted networks and nothing else. What could not be removed is logged.
+    static func reply(deleted: [String]) -> [String: Any] {
+        ["NetworksDeleted": deleted]
+    }
+
     /// The filters of a network prune: the list filters that select the candidates, and the
     /// `until` cutoff, which is not a list filter. A prune only ever removes unused networks,
     /// so `dangling` is always on, whatever else is asked for. An invalid `until` is a 400.

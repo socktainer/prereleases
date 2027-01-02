@@ -243,45 +243,19 @@ struct ExecRoute: RouteCollection {
                 throw Abort(.notFound, reason: "Exec process not found")
             }
 
-            struct ExecInspectResponse: Content {
-                let ID: String
-                let Running: Bool
-                let ExitCode: Int?
-                let ProcessConfig: ProcessConfigInfo
-                let OpenStdin: Bool
-                let OpenStderr: Bool
-                let OpenStdout: Bool
-                let CanRemove: Bool
-                let ContainerID: String
-                let DetachKeys: String
-                let Pid: Int?
-
-                struct ProcessConfigInfo: Content {
-                    let privileged: Bool
-                    let user: String
-                    let tty: Bool
-                    let entrypoint: String
-                    let arguments: [String]
-                    let workingDir: String
-                    let env: [String]
-                }
-            }
-
             // Running is true only once started and before an exit code is
             // recorded — a created-but-not-yet-started exec is not running.
             let recordedExitCode = await ExecManager.shared.exitCode(id: execId)
-            let response = ExecInspectResponse(
+            let response = RESTExecInspect(
                 ID: execId,
                 Running: await ExecManager.shared.isRunning(id: execId),
                 ExitCode: recordedExitCode.map { Int($0) },
-                ProcessConfig: ExecInspectResponse.ProcessConfigInfo(
+                ProcessConfig: RESTExecInspect.ProcessConfigInfo(
                     privileged: false,
-                    user: config.user ?? "",
+                    user: config.user.flatMap { $0.isEmpty ? nil : $0 },
                     tty: config.tty,
                     entrypoint: config.cmd.first ?? "",
-                    arguments: Array(config.cmd.dropFirst()),
-                    workingDir: config.workingDir ?? "",
-                    env: config.env
+                    arguments: Array(config.cmd.dropFirst())
                 ),
                 OpenStdin: config.attachStdin,
                 OpenStderr: config.attachStderr,
@@ -289,7 +263,8 @@ struct ExecRoute: RouteCollection {
                 CanRemove: true,
                 ContainerID: config.containerHexId ?? config.containerId,
                 DetachKeys: "",
-                Pid: nil
+                // The process runs in the container's VM: there is no host pid to give.
+                Pid: 0
             )
 
             return Response(status: .ok, body: .init(data: try JSONEncoder().encode(response)))
@@ -1040,5 +1015,46 @@ struct ExecRoute: RouteCollection {
         }
 
         return Response(status: .ok)
+    }
+}
+
+/// The reply of `GET /exec/{id}/json`, in moby's shape.
+struct RESTExecInspect: Content {
+    let ID: String
+    let Running: Bool
+    let ExitCode: Int?
+    let ProcessConfig: ProcessConfigInfo
+    let OpenStdin: Bool
+    let OpenStderr: Bool
+    let OpenStdout: Bool
+    let CanRemove: Bool
+    let ContainerID: String
+    let DetachKeys: String
+    let Pid: Int
+
+    /// moby's `ProcessConfig`: `user` only when one was asked for, and neither the
+    /// working directory nor the environment.
+    struct ProcessConfigInfo: Content {
+        let privileged: Bool
+        let user: String?
+        let tty: Bool
+        let entrypoint: String
+        let arguments: [String]
+    }
+
+    // `ExitCode` is always there, null until the exec has exited, as in moby's reply.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ID, forKey: .ID)
+        try container.encode(Running, forKey: .Running)
+        try container.encode(ExitCode, forKey: .ExitCode)
+        try container.encode(ProcessConfig, forKey: .ProcessConfig)
+        try container.encode(OpenStdin, forKey: .OpenStdin)
+        try container.encode(OpenStderr, forKey: .OpenStderr)
+        try container.encode(OpenStdout, forKey: .OpenStdout)
+        try container.encode(CanRemove, forKey: .CanRemove)
+        try container.encode(ContainerID, forKey: .ContainerID)
+        try container.encode(DetachKeys, forKey: .DetachKeys)
+        try container.encode(Pid, forKey: .Pid)
     }
 }

@@ -121,7 +121,8 @@ struct ClientVolumeService: ClientVolumeProtocol {
             Scope: "local",  // Assuming local for now
             ClusterVolume: nil,
             Options: v.options,
-            UsageData: VolumeUsageData()
+            // Docker gives a volume's usage in /system/df only, which fills it in itself.
+            UsageData: nil
         )
     }
 }

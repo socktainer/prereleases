@@ -61,7 +61,8 @@ extension ImagePruneRoute {
                 }
             }
             return RESTImagePruneResponse(
-                ImagesDeleted: imagesDeleted.isEmpty ? nil : imagesDeleted,
+                // Always there, empty when nothing was pruned, as in moby's reply.
+                ImagesDeleted: imagesDeleted,
                 SpaceReclaimed: result.spaceReclaimed
             )
         } catch {

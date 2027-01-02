@@ -18,7 +18,9 @@ extension ImagesLoadRoute {
     static func handler(client: ClientImageProtocol) -> @Sendable (Request) async throws -> Response {
         { req in
             let query = try req.query.decode(RESTImageLoadQuery.self)
-            let quiet = query.quiet ?? false
+            // `quiet` only silences moby's per-layer progress, of which there is none here: the
+            // reply is the closing `Loaded image` frame either way.
+            _ = query.quiet
 
             let platform: Platform
             if let platformString = query.platform, !platformString.isEmpty {
@@ -71,10 +73,6 @@ extension ImagesLoadRoute {
                             return
                         }
 
-                        if !quiet {
-                            DockerProgressFrame.write(DockerProgressFrame.status("Loading images from tarball"), to: writer)
-                        }
-
                         let loadedImages = try await client.load(
                             tarballPath: tarPath, platform: platform, appleContainerAppSupportUrl: appleContainerAppSupportUrl, logger: req.logger)
 
@@ -86,9 +84,8 @@ extension ImagesLoadRoute {
                         let digestsByReference = broadcaster != nil ? await client.digestsByReference() : [:]
 
                         for image in loadedImages {
-                            if !quiet {
-                                DockerProgressFrame.write(DockerProgressFrame.status("Loaded image \(image)"), to: writer)
-                            }
+                            // One frame per image, the `stream` one moby ends a load with: the
+                            // Docker CLI prints it as it is.
                             DockerProgressFrame.write(DockerProgressFrame.stream("Loaded image: \(image)\n"), to: writer)
                             if let broadcaster {
                                 let actorId = digestsByReference[image] ?? image

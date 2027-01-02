@@ -63,7 +63,8 @@ struct BuildPruneRoute: RouteCollection {
             }
 
             return RESTBuildPruneResponse(
-                CachesDeleted: result.deletedCaches.isEmpty ? nil : result.deletedCaches,
+                // Always there, empty when nothing was pruned, as in moby's reply.
+                CachesDeleted: result.deletedCaches,
                 SpaceReclaimed: result.spaceReclaimed
             )
         } catch {

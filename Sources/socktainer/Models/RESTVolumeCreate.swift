@@ -11,7 +11,7 @@ struct RESTVolumeCreate: Content {
         self.Status = nil
         self.Scope = "local"
         self.ClusterVolume = nil
-        self.UsageData = VolumeUsageData()
+        self.UsageData = nil
     }
     let Name: String
     let Driver: String
