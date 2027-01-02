@@ -39,3 +39,19 @@ enum VolumeNotFound {
         return false
     }
 }
+
+/// Detects a volume that cannot be removed because a container still refers to it, in the two
+/// shapes the error reaches a route as (see `VolumeNotFound`): the framework's typed
+/// `VolumeError.volumeInUse`, or the `ContainerizationError(.invalidArgument)` it is flattened
+/// into across the XPC boundary, with its exact message envelope.
+enum VolumeInUse {
+    static func matches(_ error: any Error) -> Bool {
+        if let volumeError = error as? VolumeError, case .volumeInUse = volumeError {
+            return true
+        }
+        guard let containerError = error as? ContainerizationError, containerError.code == .invalidArgument else {
+            return false
+        }
+        return containerError.message.hasPrefix("volume '") && containerError.message.contains("' is currently in use")
+    }
+}

@@ -67,7 +67,7 @@ struct VolumesTCK {
             try await TCK.check("VOL-005", .GET, "/containers/{id}/json", container) {
                 $0["Mounts"].array.contains { $0["Name"].string == name && $0["Destination"].string == "/data" }
             }
-            try await TCK.check("VOL-006", .DELETE, "/volumes/{name}", name, expect: 409, knownIssue: "#613 deleting a volume in use answers 500")  // in use
+            try await TCK.check("VOL-006", .DELETE, "/volumes/{name}", name, expect: 409)  // in use
         }
 
         try await TCK.check("VOL-007", .DELETE, "/volumes/{name}", name, expect: 204)

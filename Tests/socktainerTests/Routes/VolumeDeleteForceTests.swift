@@ -102,6 +102,37 @@ struct VolumeDeleteForceTests {
         #expect(calls.isEmpty, "force purges a missing volume silently, without a delete call")
     }
 
+    /// How a volume a container still mounts surfaces from `client.delete` (issue #613).
+    static let inUseErrors: [any Error] = [
+        ContainerizationError(
+            .invalidArgument, message: "volume 'pgdata' is currently in use and cannot be accessed by another container, or deleted"),
+        VolumeError.volumeInUse("pgdata"),
+    ]
+
+    @Test("Deleting a volume in use is a 409, with or without force", arguments: [0, 1], ["", "?force=1"])
+    func volumeInUseIsAConflict(shape: Int, query: String) async throws {
+        let mock = RecordingVolumeMock(
+            existing: Self.volume(name: "pgdata"), notFound: .xpcFlattened, log: CallLog(), deleteError: Self.inUseErrors[shape])
+        try await withApp(configure: { _ in }) { app in
+            let regexRouter = app.regexRouter(with: app.logger)
+            app.setRegexRouter(regexRouter)
+            regexRouter.installMiddleware(on: app)
+            app.storage[EventBroadcasterKey.self] = EventBroadcaster()
+            try app.register(collection: VolumeDeleteRoute(client: mock))
+            try await app.testing().test(.DELETE, "/v1.51/volumes/pgdata\(query)") { res async in
+                #expect(res.status == .conflict)
+                #expect(res.body.string.contains("volume is in use"))
+            }
+        }
+    }
+
+    @Test("Another invalid-argument failure is not read as a volume in use")
+    func otherFailuresAreNotInUse() {
+        #expect(!VolumeInUse.matches(ContainerizationError(.invalidArgument, message: "volume 'pgdata' not found")))
+        #expect(!VolumeInUse.matches(ContainerizationError(.internalError, message: "volume 'pgdata' is currently in use")))
+        #expect(!VolumeInUse.matches(VolumeError.storageError("is currently in use")))
+    }
+
     @Test(
         "A volume that vanishes between inspect and delete is a 404 without force",
         arguments: NotFound.allCases)

@@ -54,6 +54,11 @@ struct VolumeDeleteRoute: RouteCollection {
                 }
                 throw Abort(.notFound, reason: "get \(name): no such volume")
             }
+            // A refusal the client can act on (remove the container first), not a daemon
+            // failure: 409 with moby's wording. `force` does not lift it in moby either.
+            if VolumeInUse.matches(error) {
+                throw Abort(.conflict, reason: "remove \(name): volume is in use")
+            }
             throw Abort(.internalServerError, reason: "Failed to delete volume: \(error)")
         }
     }
