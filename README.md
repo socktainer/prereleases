@@ -520,6 +520,7 @@ and plugin endpoints are left out):
 | **Covered** | endpoints with at least one check |
 | **Parity** | checks answered like the reference engine: same verdict, status code and JSON shape. The shape is the reply's keys and value types, at the same API version on both engines; the names of labels, networks and other data, and which of `null`, `[]` and `{}` stands for "nothing", are not compared |
 | **Field parity** | of all the reply fields (path and type) either engine sends in the checks both ran, the share both send. Parity is all or nothing per check; this says how close a large reply such as an inspect is |
+| **Slowest commands** | the Docker CLI and Compose checks that take a second or more, with their duration on both engines |
 | **Filters**, **Parameters**, **Status codes** | of the filter keys, query parameters and status codes the API documents for these endpoints: how many *work* (a passing check exercises them), how many are *known gaps* (tested, the engine answers something else) and how many are *untested* |
 
 plus the state of each endpoint on both engines, the fields missing or extra compared with the

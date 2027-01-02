@@ -112,6 +112,12 @@
   </section>
 
   <section class="card">
+    <h2>Slowest commands</h2>
+    <p class="label">Docker CLI and Compose checks that take a second or more on either engine. Most of the difference is the virtual machine each container starts in.</p>
+    <table><thead><tr><th>Check</th><th>Command</th><th style="text-align:right">Reference</th><th style="text-align:right">socktainer</th><th style="text-align:right">Ratio</th></tr></thead><tbody id="slow"></tbody></table>
+  </section>
+
+  <section class="card">
     <h2>Known issues</h2>
     <table><thead><tr><th>Check</th><th>Endpoint</th><th>Issue</th></tr></thead><tbody id="known"></tbody></table>
   </section>
@@ -303,6 +309,15 @@ $('rows').addEventListener('click', ev => {
 });
 for (const id of ['q', 'fArea', 'fState', 'fDiff']) $(id).addEventListener('input', draw);
 draw();
+
+// ---- timings: the commands a user waits for, on both engines
+const secs = ms => (ms / 1000).toFixed(1) + ' s';
+// The command without the run's own names and paths.
+const command = c => c.cli.replace(/ -f \S+/, '').replace(/tck-[0-9a-f]{8}/g, 'tck').replace(/ \/\S+/g, ' …');
+$('slow').innerHTML = sock.filter(c => c.cli && refById[c.id] && c.outcome !== 'skip' && refById[c.id].outcome !== 'skip' && Math.max(c.ms, refById[c.id].ms) >= 1000)
+  .sort((a, b) => b.ms - a.ms).slice(0, 15)
+  .map(c => `<tr><td class="mono">${esc(c.id)}</td><td class="mono">${esc(command(c).slice(0, 80))}</td><td style="text-align:right">${secs(refById[c.id].ms)}</td><td style="text-align:right">${secs(c.ms)}</td><td style="text-align:right">${refById[c.id].ms ? (c.ms / refById[c.id].ms).toFixed(1) + '×' : '—'}</td></tr>`).join('')
+  || '<tr><td colspan="5" class="label">Needs a reference run.</td></tr>';
 
 $('known').innerHTML = sock.filter(c => c.knownIssue).map(c => `<tr><td class="mono">${esc(c.id)}</td><td class="mono">${esc(c.endpoints[0])}</td><td>${issue(c.knownIssue)}${c.outcome === 'xpass' ? ' <b>(passes now)</b>' : ''}</td></tr>`).join('')
   || '<tr><td colspan="3" class="label">None.</td></tr>';
