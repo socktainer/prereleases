@@ -1,5 +1,5 @@
 {
-  "apiVersion": "1.51",
+  "apiVersion": "1.57",
   "endpoints": [
     {
       "method": "GET",
@@ -14,6 +14,7 @@
       ],
       "filters": [
         "ancestor",
+        "annotation",
         "before",
         "expose",
         "exited",
@@ -217,7 +218,10 @@
         "204",
         "304",
         "404"
-      ]
+      ],
+      "naStatuses": {
+        "400": "no parameter of a start can be invalid: detachKeys is ignored"
+      }
     },
     {
       "method": "POST",
@@ -549,7 +553,8 @@
         "filters",
         "shared-size",
         "digests",
-        "manifests"
+        "manifests",
+        "identity"
       ],
       "filters": [
         "before",
@@ -614,7 +619,6 @@
       "tag": "Image",
       "summary": "Delete builder cache",
       "query": [
-        "keep-storage",
         "reserved-space",
         "max-used-space",
         "min-free-space",
@@ -670,7 +674,8 @@
       "tag": "Image",
       "summary": "Inspect an image",
       "query": [
-        "manifests"
+        "manifests",
+        "platform"
       ],
       "filters": [
 
@@ -681,6 +686,29 @@
       "statuses": [
         "200",
         "404"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/images/{name}/attestations",
+      "tag": "Image",
+      "summary": "Get attestation statements for an image",
+      "query": [
+        "platform",
+        "type",
+        "statement"
+      ],
+      "filters": [
+
+      ],
+      "naParams": [
+
+      ],
+      "statuses": [
+        "200",
+        "400",
+        "404",
+        "501"
       ]
     },
     {
@@ -968,7 +996,8 @@
       "tag": "System",
       "summary": "Get data usage information",
       "query": [
-        "type"
+        "type",
+        "verbose"
       ],
       "filters": [
 
@@ -2170,8 +2199,7 @@
       "filters": [
         "id",
         "label",
-        "name",
-        "names"
+        "name"
       ],
       "naParams": [
 

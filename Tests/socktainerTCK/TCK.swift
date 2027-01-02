@@ -11,7 +11,7 @@ import Vapor
 /// - `DOCKER_HOST`     `unix://` socket to test, default `$HOME/.socktainer/container.sock`
 /// - `TCK_TARGET`      name of the result file, default `socktainer`
 /// - `TCK_IMAGE`       image with a shell used by the checks, default `alpine:latest`
-/// - `TCK_API_VERSION` API version the checks ask for, default the catalog's (1.51)
+/// - `TCK_API_VERSION` API version the checks ask for, default the catalog's; the engine's maximum when that is lower
 /// - `TCK_OUT`         result directory, default `<repo>/.build/tck`
 /// - `TCK_PARTIAL`     set for a filtered run: it is not added to the history
 enum TCK {
@@ -25,10 +25,10 @@ enum TCK {
     }()
     static let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let outDir = env["TCK_OUT"].map { URL(fileURLWithPath: $0) } ?? repoRoot.appendingPathComponent(".build/tck")
-    /// The API version every check asks for, as a client pinned to it would (`/v1.51/…`): the
-    /// catalog's, unless `TCK_API_VERSION` says otherwise. A newer reference engine then answers
-    /// in that version's shape too, so the comparison is between like and like.
-    static let apiVersion = env["TCK_API_VERSION"] ?? CatalogTCK.apiVersion
+    /// The API version the checks ask for, as a client pinned to it would (`/v1.57/…`): the
+    /// catalog's, unless `TCK_API_VERSION` says otherwise. The engine's own maximum when that
+    /// is lower (see `Setup.apiVersion`), since an engine refuses a version it does not have.
+    static let wantedApiVersion = env["TCK_API_VERSION"] ?? CatalogTCK.apiVersion
     static let dockerCLI: String? = (env["PATH"] ?? "").split(separator: ":").map { "\($0)/docker" }
         .first { FileManager.default.isExecutableFile(atPath: $0) }
 
@@ -104,6 +104,15 @@ enum TCK {
 
     struct Setup: Sendable {
         let isSocktainer: Bool
+        /// The version every check is made at: the wanted one, or the engine's maximum when
+        /// that is lower. Two engines are only comparable when checked at the same version.
+        let apiVersion: String
+    }
+
+    /// The lower of two `major.minor` API versions.
+    static func lowerVersion(_ a: String, _ b: String) -> String {
+        let numbers = { (version: String) in version.split(separator: ".").map { Int($0) ?? 0 } }
+        return numbers(a).lexicographicallyPrecedes(numbers(b)) ? a : b
     }
 
     /// Runs before the first check: verifies the daemon answers, removes leftovers of a crashed
@@ -114,6 +123,7 @@ enum TCK {
         }
         let version = try await request(.GET, "/version").json
         let isSocktainer = version["Platform"]["Name"].string == "socktainer"
+        let apiVersion = lowerVersion(wantedApiVersion, version["ApiVersion"].string ?? wantedApiVersion)
         try await sweep()
         let pull = try await request(.POST, "/images/create", query: ["fromImage": image])
         guard try await request(.GET, "/images/\(image)/json").status == 200 else {
@@ -125,12 +135,13 @@ enum TCK {
             // socktainer's own version is a component: its "Version" is the Docker one it stands for.
             "version": version["Components"].array.first { $0["Name"].string == "socktainer" }?["Version"].string
                 ?? version["Version"].string ?? "", "apiVersion": version["ApiVersion"].string ?? "",
+            "checkedApiVersion": apiVersion,
             "commit": commit?.out.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             "date": ISO8601DateFormatter().string(from: Date()),
             // What this checkout of socktainer registers: the report's "implemented" figure.
             "registered": CatalogTCK.registered.sorted(),
         ])
-        return Setup(isSocktainer: isSocktainer)
+        return Setup(isSocktainer: isSocktainer, apiVersion: apiVersion)
     }
 
     /// Removes every container, network and volume a previous run left behind.
@@ -158,9 +169,11 @@ enum TCK {
     /// answer `expect`, and `verify`, when given, must return true for the reply
     /// (`$0["Id"].string != nil`, `$0.text.contains(…)`).
     ///
+    /// - `sinceApi`: the API version that introduced what the check exercises; the check is
+    ///   skipped in a run made at an older version (an older reference engine).
     /// - `streamSeconds`: for a reply that is an endless stream: read it that long (see `stream`).
     /// - `apiVersion`: the version the path is prefixed with (`/v<version>`), when it is not to
-    ///   be `TCK.apiVersion`.
+    ///   be the run's (`Setup.apiVersion`).
     /// - `knownIssue`: a reference (`"#123"`) for a check known to fail: it is recorded as `xfail`
     ///   without failing the run, and flagged when it starts passing.
     /// - `socktainerOnly`: the expectation is socktainer's own behaviour (a stub status…), so the
@@ -171,11 +184,13 @@ enum TCK {
     static func check(
         _ id: String, _ method: HTTPMethod, _ pattern: String, _ args: String...,
         query: [String: String] = [:], json: [String: Any]? = nil, body: Data? = nil,
-        contentType: String = "application/json", headers: [String: String] = [:], apiVersion: String? = nil, streamSeconds: Int? = nil, expect: Int = 200,
+        contentType: String = "application/json", headers: [String: String] = [:], apiVersion: String? = nil, sinceApi: String? = nil, streamSeconds: Int? = nil,
+        expect: Int = 200,
         knownIssue: String? = nil, socktainerOnly: Bool = false, sourceLocation: SourceLocation = #_sourceLocation,
         verify: (Reply) throws -> Bool = { _ in true }
     ) async throws -> Reply {
-        var path = "/v\(apiVersion ?? TCK.apiVersion)" + pattern
+        let run = try await Self.setup.value
+        var path = "/v\(apiVersion ?? run.apiVersion)" + pattern
         for arg in args {
             guard let placeholder = path.range(of: #"\{[^}]+\}"#, options: .regularExpression) else { break }
             path.replaceSubrange(placeholder, with: arg)
@@ -192,10 +207,15 @@ enum TCK {
                 Issue.record("\(id) \(endpoint): not parameters of this endpoint in the Docker API: \(unknown.sorted())", sourceLocation: sourceLocation)
             }
         }
-        let isSocktainer = try await setup.value.isSocktainer
+        let isSocktainer = run.isSocktainer
         let knownIssue = isSocktainer ? knownIssue : nil  // a mark on socktainer's behaviour, not the reference's
         if !isSocktainer && socktainerOnly {
             Recorder.shared.append(record.merging(["outcome": "skip", "message": "socktainer only"]) { a, _ in a })
+            return Reply(status: 0, data: Data())
+        }
+        // What the check exercises came with a later API version than this run is made at.
+        if let sinceApi, lowerVersion(run.apiVersion, sinceApi) != sinceApi {
+            Recorder.shared.append(record.merging(["outcome": "skip", "message": "needs API \(sinceApi)"]) { a, _ in a })
             return Reply(status: 0, data: Data())
         }
 
@@ -290,6 +310,7 @@ enum TCK {
 
     static func docker(_ args: [String], stdin: Data? = nil) async throws -> ProcessResult {
         guard let dockerCLI else { throw Failure("docker CLI not found in PATH") }
+        let apiVersion = try await setup.value.apiVersion
         return try await run(
             dockerCLI, args, stdin: stdin, environment: ["DOCKER_HOST": "unix://\(socket)", "DOCKER_API_VERSION": apiVersion])
     }

@@ -172,7 +172,7 @@ const now = summarise(Object.fromEntries(sock.map(c => [c.id, c.outcome])), regi
 
 // ---- header
 const m = meta(runs.socktainer), rm = meta(runs.reference);
-$('meta').textContent = `socktainer ${m.version || '?'} (${m.commit || '?'}) · Docker API ${catalog.apiVersion} · ${new Date(m.date).toLocaleString()}`
+$('meta').textContent = `socktainer ${m.version || '?'} (${m.commit || '?'}) · Docker API ${catalog.apiVersion}${m.checkedApiVersion && m.checkedApiVersion !== catalog.apiVersion ? ', checked at ' + m.checkedApiVersion : ''} · ${new Date(m.date).toLocaleString()}`
   + (rm.version ? ` · reference: Docker ${rm.version}` : ' · no reference run (make tck-reference)');
 $('hero').textContent = pct(now.conformant, now.applicable) + '%';
 $('heroNote').textContent = `${now.conformant} of ${now.applicable} applicable endpoints pass all their checks`;
@@ -184,8 +184,10 @@ $('tiles').innerHTML = [
   ['Checks', `${passing}/${ran}`, `${sock.filter(c => c.outcome === 'xfail').length} known issues, ${sock.filter(c => c.outcome === 'fail' || c.outcome === 'xpass').length} failing`],
 ].map(([l, v, n]) => `<div class="tile"><span class="label">${l}</span><b>${v}</b><span class="label">${n}</span></div>`).join('');
 
+if (rm.checkedApiVersion && m.checkedApiVersion && rm.checkedApiVersion !== m.checkedApiVersion)
+  $('banner').innerHTML += `<div class="banner"><b>The two engines were checked at different API versions</b> (socktainer at ${esc(m.checkedApiVersion)}, the reference at ${esc(rm.checkedApiVersion)}): the parity figure compares different reply shapes. Run <code>make tck-parity REFERENCE=…</code>.</div>`;
 const refFailing = ref.filter(c => c.outcome === 'fail');
-if (refFailing.length) $('banner').innerHTML = `<div class="banner"><b>${refFailing.length} check(s) fail on the reference engine</b>: the check is wrong, or the engines legitimately differ — ${refFailing.map(c => esc(c.id)).join(', ')}</div>`;
+if (refFailing.length) $('banner').innerHTML += `<div class="banner"><b>${refFailing.length} check(s) fail on the reference engine</b>: the check is wrong, or the engines legitimately differ — ${refFailing.map(c => esc(c.id)).join(', ')}</div>`;
 
 // ---- depth: for each filter key, query parameter and status code the API documents for an
 // endpoint, whether a passing check exercises it ('ok'), only failing or known-issue checks do

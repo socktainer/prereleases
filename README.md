@@ -490,7 +490,7 @@ make test
 ### API conformance (TCK)
 
 The TCK checks a **running** socktainer endpoint by endpoint, against the
-[Docker Engine API](https://github.com/moby/moby/blob/v28.5.2/api/swagger.yaml), and says how
+[Docker Engine API](https://github.com/moby/moby/blob/docker-v29.10.2/api/swagger.yaml), and says how
 much of it behaves like Docker. Unit tests need no daemon; this does.
 
 ```bash
@@ -500,11 +500,13 @@ make tck-report              # build and open the report page
 ```
 
 The same checks run unchanged against a real Docker engine, which both validates the checks
-and gives the comparison the report shows (status code and response shape of every call):
+and gives the comparison the report shows (status code and response shape of every call).
+`tck-parity` runs the reference, then socktainer at the API version the reference was checked
+at, since an older engine is checked at its own maximum:
 
 ```bash
 colima start
-make tck-reference REFERENCE=unix://$HOME/.colima/default/docker.sock
+make tck-parity REFERENCE=unix://$HOME/.colima/default/docker.sock
 make tck-report
 ```
 
@@ -528,7 +530,7 @@ reference, the known issues, and the progress of these figures over the runs.
 | `TCK_IMAGE` | image with a shell used by the checks (default `alpine:latest`) |
 | `TCK_FILTER` | run a subset, e.g. `make tck TCK_FILTER=ContainersTCK` (left out of the progress history) |
 | `TCK_ARGS` | passed to `swift test`, e.g. `--xunit-output tck.xml` |
-| `TCK_API_VERSION` | API version the checks ask for (default: the catalog's, 1.51), so a newer reference engine answers in the same version's shape |
+| `TCK_API_VERSION` | API version the checks ask for (default: the catalog's; an engine that does not go that far is checked at its own maximum) |
 | `TCK_OUT` | result directory (default `.build/tck`) |
 
 Everything the TCK creates is named `tck-…` and labelled `tck=1`; it removes it, and prunes

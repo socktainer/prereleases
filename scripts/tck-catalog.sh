@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Regenerates the TCK catalog (every operation of the Docker Engine API) from moby's swagger.
-# Usage: scripts/tck-catalog.sh [moby tag, default v28.5.2 = API v1.51]
+# Usage: scripts/tck-catalog.sh [moby tag, default docker-v29.10.2 = API v1.57]
 set -euo pipefail
 
-TAG=${1:-v28.5.2}
+TAG=${1:-docker-v29.10.2}
 OUT="$(git rev-parse --show-toplevel)/tck/docker-api.json"
 
 curl -fsSL "https://raw.githubusercontent.com/moby/moby/${TAG}/api/swagger.yaml" | ruby -ryaml -rjson -e '
@@ -39,6 +39,7 @@ curl -fsSL "https://raw.githubusercontent.com/moby/moby/${TAG}/api/swagger.yaml"
     "POST /images/create" => { "404" => "depends on what the registry answers" },
     "PUT /containers/{id}/archive" => { "403" => "dockerd: 400 for a read-only root filesystem" },
     "DELETE /containers/{id}" => { "400" => "dockerd: accepts any parameter value" },
+    "POST /containers/{id}/start" => { "400" => "no parameter of a start can be invalid: detachKeys is ignored" },
     "GET /containers/{id}/attach/ws" => { "200" => "a WebSocket attach upgrades (101) or fails" },
   }
   doc = YAML.safe_load(STDIN.read, aliases: true)

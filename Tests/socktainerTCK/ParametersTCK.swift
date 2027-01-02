@@ -112,6 +112,16 @@ struct ParametersTCK {
                 $0.json.array.isEmpty == false && $0.json.array.allSatisfy { $0["RepoDigests"].exists || $0["RepoTags"].exists }
             }
             try await TCK.check("PRM-041", .GET, "/system/df", query: ["type": "container"]) { $0["Containers"].raw is [Any] }
+            // From API 1.52 the reply is keyed by usage type; the legacy list is still sent to older clients.
+            try await TCK.check("PRM-052", .GET, "/system/df", query: ["type": "volume", "verbose": "true"]) {
+                $0["VolumeUsage"].exists || $0["Volumes"].raw is [Any]
+            }
+            try await TCK.check("PRM-053", .GET, "/images/json", query: ["identity": "true", "manifests": "true"]) {
+                $0.json.array.isEmpty == false
+            }
+            try await TCK.check("PRM-054", .GET, "/images/{name}/json", TCK.image, query: ["platform": Self.arm64]) {
+                $0["Architecture"].string == "arm64"
+            }
             try await TCK.check(
                 "PRM-042", .POST, "/images/create", query: ["fromImage": "quay.io/podman/hello", "tag": "latest", "platform": "linux/arm64"]
             ) { !$0.text.contains("errorDetail") }
@@ -312,7 +322,7 @@ struct ParametersTCK {
         let nothing = ["filters": TCK.filters(["description": ["tck-none"]])]
         let huge = "1000000000000000"
         for (id, parameter, value) in [
-            ("PRM-110", "keep-storage", huge), ("PRM-111", "reserved-space", huge), ("PRM-112", "max-used-space", huge), ("PRM-113", "min-free-space", "0"),
+            ("PRM-111", "reserved-space", huge), ("PRM-112", "max-used-space", huge), ("PRM-113", "min-free-space", "0"),
         ] {
             try await TCK.check(id, .POST, "/build/prune", query: nothing.merging([parameter: value]) { a, _ in a }) {
                 $0["SpaceReclaimed"].int == 0 && $0["CachesDeleted"].array.isEmpty

@@ -6,6 +6,8 @@ import Testing
 @Suite(.enabled(if: TCK.enabled), .serialized, .timeLimit(.minutes(10)))
 struct FiltersTCK {
     typealias Row = (id: String, filters: [String: [String]], include: [String], exclude: [String])
+    /// The API version that introduced a filter, for the rows a run at an older version skips.
+    static let sinceApi = ["FLT-019": "1.55"]
 
     /// Runs `rows` against a list endpoint. `scope` is added to each filter so that only this
     /// test's resources are looked at, and `names` reads what identifies the listed resources.
@@ -16,7 +18,8 @@ struct FiltersTCK {
         for row in rows {
             let filters = row.filters.merging(scope) { $0 + $1 }
             try await TCK.check(
-                row.id, .GET, pattern, query: query.merging(["filters": TCK.filters(filters)]) { a, _ in a }, knownIssue: knownIssues[row.id]
+                row.id, .GET, pattern, query: query.merging(["filters": TCK.filters(filters)]) { a, _ in a }, sinceApi: sinceApi[row.id],
+                knownIssue: knownIssues[row.id]
             ) { reply in
                 let listed = names(reply)
                 return row.include.allSatisfy { wanted in listed.contains { $0.hasSuffix(wanted) } }
@@ -49,7 +52,10 @@ struct FiltersTCK {
                 [
                     "Image": tag, "Cmd": ["sleep", "300"], "Labels": ["tck-fixture": fixture, "tck-role": "a"],
                     "ExposedPorts": ["80/tcp": [String: Any]()], "Healthcheck": ["Test": ["CMD", "true"], "Interval": 1_000_000_000],
-                    "HostConfig": ["NetworkMode": network, "Binds": ["\(volume):/data"], "PortBindings": ["80/tcp": [["HostPort": "\(port)"]]]],
+                    "HostConfig": [
+                        "NetworkMode": network, "Binds": ["\(volume):/data"], "PortBindings": ["80/tcp": [["HostPort": "\(port)"]]],
+                        "Annotations": ["tck-annotated": "yes"],
+                    ],
                 ])
             _ = try await TCK.request(.POST, "/containers/\(a)/start")
             _ = try await TCK.eventually { try await TCK.request(.GET, "/containers/\(a)/json")["State"]["Health"]["Status"].string == "healthy" }
@@ -73,6 +79,7 @@ struct FiltersTCK {
                 ("FLT-016", ["since": [b]], [a], [b]),
                 ("FLT-017", ["label": ["tck-role=a"]], [a], [b]),
                 ("FLT-018", ["label": ["tck-role"]], [a, b], []),
+                ("FLT-019", ["annotation": ["tck-annotated=yes"]], [a], [b]),
             ]
             try await Self.run(rows, "/containers/json", query: ["all": "true"], scope: ["label": ["tck-fixture=\(fixture)"]]) {
                 $0.json.array.compactMap { $0["Id"].string }

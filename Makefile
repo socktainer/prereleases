@@ -67,6 +67,7 @@ help:
 	@echo "  fmt              - Format source code"
 	@echo "  tck              - Check the Docker API of a running socktainer, endpoint by endpoint"
 	@echo "  tck-reference    - Run the same checks against a real dockerd (REFERENCE=unix://...)"
+	@echo "  tck-parity       - tck-reference, then tck at the API version the reference has"
 	@echo "  tck-report       - Build and open the TCK report page"
 	@echo "  clean            - Clean build artifacts"
 	@echo "  version          - Show version information"
@@ -85,6 +86,7 @@ test: lint-pipes
 #   make tck TCK_FILTER=ContainersTCK          runs a subset (not added to the history)
 #   make tck-reference REFERENCE=unix://$$HOME/.colima/default/docker.sock
 #                                              same checks against a real dockerd, for comparison
+#   make tck-parity REFERENCE=unix://...       both, socktainer at the API version the reference has
 #   make tck-report                            builds and opens the report page
 TCK_OUT ?= $(ROOT_DIR)/.build/tck
 TCK_TARGET ?= socktainer
@@ -99,6 +101,12 @@ tck:
 tck-reference:
 	@test -n "$(REFERENCE)" || { echo "usage: make tck-reference REFERENCE=unix:///path/to/docker.sock"; exit 1; }
 	@DOCKER_HOST="$(REFERENCE)" $(MAKE) tck TCK_TARGET=reference
+
+# Both engines, checked at the same API version: the reference first, then socktainer at the
+# version the reference was checked at (its own maximum, when that is below the catalog's).
+.PHONY: tck-parity
+tck-parity: tck-reference
+	@$(MAKE) tck TCK_API_VERSION="$(shell scripts/tck-checked-version.sh "$(TCK_OUT)/reference.jsonl")"
 
 .PHONY: tck-report
 tck-report:
