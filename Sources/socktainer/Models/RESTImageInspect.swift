@@ -10,6 +10,8 @@ extension KeyedEncodingContainer {
     }
 }
 
+/// An OCI descriptor. Like moby's, it leaves out the fields it has no value for (`urls`,
+/// `data`, `artifactType`, a `platform` on an index…) instead of sending them as null.
 struct OCIDescriptor: Content {
     let mediaType: String?
     let digest: String?
@@ -37,11 +39,11 @@ struct OCIDescriptor: Content {
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encodeNullable(architecture, forKey: .architecture)
-            try container.encodeNullable(os, forKey: .os)
-            try container.encodeNullable(osVersion, forKey: .osVersion)
-            try container.encodeNullable(osFeatures, forKey: .osFeatures)
-            try container.encodeNullable(variant, forKey: .variant)
+            try container.encodeIfPresent(architecture, forKey: .architecture)
+            try container.encodeIfPresent(os, forKey: .os)
+            try container.encodeIfPresent(osVersion, forKey: .osVersion)
+            try container.encodeIfPresent(osFeatures, forKey: .osFeatures)
+            try container.encodeIfPresent(variant, forKey: .variant)
         }
     }
 
@@ -58,14 +60,14 @@ struct OCIDescriptor: Content {
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeNullable(mediaType, forKey: .mediaType)
-        try container.encodeNullable(digest, forKey: .digest)
-        try container.encodeNullable(size, forKey: .size)
-        try container.encodeNullable(urls, forKey: .urls)
-        try container.encodeNullable(annotations, forKey: .annotations)
-        try container.encodeNullable(data, forKey: .data)
-        try container.encodeNullable(platform, forKey: .platform)
-        try container.encodeNullable(artifactType, forKey: .artifactType)
+        try container.encodeIfPresent(mediaType, forKey: .mediaType)
+        try container.encodeIfPresent(digest, forKey: .digest)
+        try container.encodeIfPresent(size, forKey: .size)
+        try container.encodeIfPresent(urls, forKey: .urls)
+        try container.encodeIfPresent(annotations, forKey: .annotations)
+        try container.encodeIfPresent(data, forKey: .data)
+        try container.encodeIfPresent(platform, forKey: .platform)
+        try container.encodeIfPresent(artifactType, forKey: .artifactType)
     }
 }
 

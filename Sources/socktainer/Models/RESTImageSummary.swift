@@ -38,11 +38,8 @@ struct RESTImageSummary: Content {
         try container.encode(SharedSize, forKey: .SharedSize)
         try container.encode(Labels, forKey: .Labels)
         try container.encode(Containers, forKey: .Containers)
-        if let Manifests {
-            try container.encode(Manifests, forKey: .Manifests)
-        } else {
-            try container.encodeNil(forKey: .Manifests)
-        }
+        // Only with `manifests=true`, as in moby's reply.
+        try container.encodeIfPresent(Manifests, forKey: .Manifests)
         if let Descriptor {
             try container.encode(Descriptor, forKey: .Descriptor)
         } else {

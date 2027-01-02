@@ -234,7 +234,7 @@ extension SystemDFRoute {
                     }
 
                     let repoTags = ImageListFilter.repoTags(for: image.reference)
-                    let repoDigests = !repoTags.isEmpty && image.reference.contains("@sha256:") ? [image.reference] : []
+                    let repoDigests = ImageListFilter.repoDigests(for: image.reference, digest: image.digest)
                     let containerCount = usageByImageReference[image.reference] ?? 0
 
                     return RESTImageSummary(

@@ -368,6 +368,32 @@ struct ImageListFilterTests {
         #expect(throws: Abort.self) { try ImageListRoute.applyFilters(Self.timeline, filters: ["until": ["not-a-time"]]) }
     }
 
+    // MARK: - RepoDigests
+
+    @Test("RepoDigests name the repository, in familiar form, at the image's digest")
+    func repoDigests() {
+        #expect(ImageListFilter.repoDigests(for: "docker.io/library/alpine:latest", digest: "sha256:abc") == ["alpine@sha256:abc"])
+        #expect(ImageListFilter.repoDigests(for: "quay.io/podman/hello:latest", digest: "sha256:abc") == ["quay.io/podman/hello@sha256:abc"])
+        #expect(ImageListFilter.repoDigests(for: "localhost:5000/app:1", digest: "sha256:abc") == ["localhost:5000/app@sha256:abc"])
+        #expect(ImageListFilter.repoDigests(for: "localhost:5000/app", digest: "sha256:abc") == ["localhost:5000/app@sha256:abc"])
+        #expect(ImageListFilter.repoDigests(for: "docker.io/library/alpine@sha256:old", digest: "sha256:abc") == ["alpine@sha256:abc"])
+        #expect(ImageListFilter.repoDigests(for: "untagged@sha256:abc", digest: "sha256:abc").isEmpty, "an image without a name has none")
+        #expect(ImageListFilter.repoDigests(for: "docker.io/library/alpine:latest", digest: "").isEmpty)
+    }
+
+    @Test("A listed image has no Manifests key unless manifests were asked for, and a descriptor leaves out what it lacks")
+    func listedImageKeys() throws {
+        let summary = RESTImageSummary(
+            Id: "sha256:abc", ParentId: "", RepoTags: ["alpine:latest"], RepoDigests: ["alpine@sha256:abc"], Created: 0, Size: 1, SharedSize: -1,
+            Labels: [:], Containers: 0, Manifests: nil,
+            Descriptor: OCIDescriptor(
+                mediaType: "application/vnd.oci.image.index.v1+json", digest: "sha256:abc", size: 1, urls: nil, annotations: nil, data: nil,
+                platform: nil, artifactType: nil))
+        let json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(summary)) as? [String: Any])
+        #expect(json["Manifests"] == nil)
+        #expect(Set((json["Descriptor"] as? [String: Any] ?? [:]).keys) == ["mediaType", "digest", "size"])
+    }
+
     // MARK: - shared size (issue #630)
 
     @Test("SharedSize is the size of the layers another image has too")

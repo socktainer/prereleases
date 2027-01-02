@@ -78,7 +78,8 @@ extension ImageListRoute {
             let images = try await client.list()
             let containers = try await ContainerClient().list()
             let includeManifests = query.manifests ?? false
-            let includeDigests = query.digests ?? false
+            // `digests` changes nothing: like dockerd, every listed image has its RepoDigests.
+            _ = query.digests
             // `shared-size=true`: the layers of each image, to work out what images share.
             let includeSharedSize = MobyBool.queryValue(req.query["shared-size"] as String?)
             var layersByImage: [String: [String: Int64]] = [:]
@@ -175,7 +176,7 @@ extension ImageListRoute {
                 }
 
                 let repoTags = ImageListFilter.repoTags(for: image.reference)
-                let repoDigests = includeDigests && !repoTags.isEmpty && image.reference.contains("@sha256:") ? [image.reference] : []
+                let repoDigests = ImageListFilter.repoDigests(for: image.reference, digest: image.digest)
                 let containersUsingImage = containers.filter { $0.configuration.image.reference == image.reference }
                 let summary = RESTImageSummary(
                     Id: image.digest,

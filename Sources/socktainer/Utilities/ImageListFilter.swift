@@ -35,6 +35,21 @@ enum ImageListFilter {
         }
     }
 
+    /// `RepoDigests` for a store reference: the repository, in familiar form, at the image's
+    /// digest (`alpine@sha256:…`). None for an image without a name.
+    static func repoDigests(for reference: String, digest: String) -> [String] {
+        guard let named = repoTags(for: reference).first, !digest.isEmpty else { return [] }
+        // The repository is what precedes a digest, or else the tag: the last colon, unless it
+        // belongs to a registry port.
+        var repository = named
+        if let at = repository.firstIndex(of: "@") {
+            repository = String(repository[..<at])
+        } else if let colon = repository.lastIndex(of: ":"), !repository[colon...].contains("/") {
+            repository = String(repository[..<colon])
+        }
+        return ["\(repository)@\(digest)"]
+    }
+
     /// moby matches `reference=<pattern>` with `reference.FamiliarMatch`, which
     /// runs `path.Match(pattern, x)` for exactly two forms of each repo tag: the
     /// familiar string (`alpine:latest`) and the familiar name with no tag or
