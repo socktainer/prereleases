@@ -58,7 +58,7 @@ struct ErrorsTCK {
             try await TCK.check("ERR-042", .GET, "/containers/{id}/archive", id, expect: 400, verify: message)  // no path
             try await TCK.check("ERR-043", .POST, "/containers/{id}/resize", id, query: ["h": "tall", "w": "wide"], expect: 400, verify: message)
             try await TCK.check("ERR-044", .POST, "/containers/create", body: Data("{not json".utf8), expect: 400, verify: message)
-            try await TCK.check("ERR-045", .GET, "/version", apiVersion: "9.99", expect: 400, knownIssue: "#628 an API version above the maximum is served", verify: message)
+            try await TCK.check("ERR-045", .GET, "/version", apiVersion: "9.99", expect: 400, verify: message)
         }
     }
 

@@ -169,11 +169,11 @@ import VaporTesting
             }
 
             // Test complex image name with registry and digest
-            try await app.testing().test(.GET, "/v2.0/test-images/quay.io/podman/hello@sha256:41316c18917a27a359ee3191fd8f43559d30592f82a144bbc59d9d44790f6e7a/inspect") {
+            try await app.testing().test(.GET, "/v1.40/test-images/quay.io/podman/hello@sha256:41316c18917a27a359ee3191fd8f43559d30592f82a144bbc59d9d44790f6e7a/inspect") {
                 res async throws in
                 #expect(res.status == .ok)
                 let response = try res.content.decode([String: String].self)
-                #expect(response["version"] == "2.0")
+                #expect(response["version"] == "1.40")
                 #expect(response["name"] == "quay.io/podman/hello@sha256:41316c18917a27a359ee3191fd8f43559d30592f82a144bbc59d9d44790f6e7a")
             }
         }

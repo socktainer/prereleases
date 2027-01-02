@@ -118,8 +118,31 @@ final class RegexRouter: @unchecked Sendable {
 struct RegexRoutingMiddleware: Middleware {
     let regexRouter: RegexRouter
 
+    /// The 400, with moby's wording, for a path prefixed with an API version above
+    /// `maximumVersion` (`/v9.99/…`); nil for a version this daemon serves, and for a path
+    /// with no version prefix.
+    static func refusal(forPath path: String, maximumVersion: String) -> Abort? {
+        guard path.hasPrefix("/v"), let end = path.dropFirst(2).firstIndex(of: "/") ?? Optional(path.endIndex) else { return nil }
+        let requested = String(path[path.index(path.startIndex, offsetBy: 2)..<end])
+        guard let wanted = versionNumbers(requested), let maximum = versionNumbers(maximumVersion) else { return nil }
+        guard wanted.major > maximum.major || (wanted.major == maximum.major && wanted.minor > maximum.minor) else { return nil }
+        return Abort(.badRequest, reason: "client version \(requested) is too new. Maximum supported API version is \(maximumVersion)")
+    }
+
+    private static func versionNumbers(_ version: String) -> (major: Int, minor: Int)? {
+        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, let major = Int(parts[0]), let minor = Int(parts[1]), major >= 0, minor >= 0 else { return nil }
+        return (major, minor)
+    }
+
     func respond(to request: Request, chainingTo next: Responder) -> EventLoopFuture<Response> {
         let path = request.url.path
+
+        // Before any routing, as moby's version middleware: a client pinned to an API newer
+        // than this one is told so, rather than served replies in a shape it does not expect.
+        if let refusal = Self.refusal(forPath: path, maximumVersion: getDockerEngineApiMaxVersion()) {
+            return request.eventLoop.makeFailedFuture(refusal)
+        }
 
         request.logger.debug("RegexRouter: Checking path '\(path)' against \(regexRouter.routes.count) registered routes")
 
