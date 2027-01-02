@@ -28,7 +28,7 @@ struct ImagesTCK {
         try await TCK.check("IMG-007", .POST, "/images/{name}/tag", TCK.image, query: ["repo": repo, "tag": "v1"], expect: 201)
         try await TCK.check("IMG-008", .GET, "/images/{name}/json", "\(repo):v1") { $0["RepoTags"].array.isEmpty == false }
         try await TCK.check(
-            "IMG-006", .GET, "/images/{name}/json", "\(repo):v1", knownIssue: "#617 RepoTags are not in Docker's short form (docker.io/library/ prefix)"
+            "IMG-006", .GET, "/images/{name}/json", "\(repo):v1"
         ) { $0["RepoTags"].array.contains { $0.string == "\(repo):v1" } }
         let saved = try await TCK.check("IMG-009", .GET, "/images/{name}/get", "\(repo):v1") { $0.data.count >= 512 }
         try await TCK.check("IMG-010", .GET, "/images/get", query: ["names": "\(repo):v1"]) { $0.data.count >= 512 }

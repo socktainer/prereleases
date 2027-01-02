@@ -14,8 +14,12 @@ enum ImageListFilter {
     /// store a nameless image, so an image loaded without a name (an untagged
     /// `docker build`, a tag-less tarball) is stored as "untagged@<digest>" — the
     /// analogue of moby's "moby-dangling@" name — and shown as `<none>:<none>`.
+    ///
+    /// The store keeps every reference fully qualified; clients get Docker's familiar form,
+    /// without the registry and namespace Docker hides (`docker.io/library/alpine:latest` is
+    /// `alpine:latest`), so that the tag a client created is the tag it finds.
     static func repoTags(for reference: String) -> [String] {
-        reference.isEmpty || reference.hasPrefix("untagged@") ? [] : [reference]
+        reference.isEmpty || reference.hasPrefix("untagged@") ? [] : [familiarize(reference)]
     }
 
     /// moby matches `reference=<pattern>` with `reference.FamiliarMatch`, which

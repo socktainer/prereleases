@@ -46,7 +46,7 @@ struct ImageDeleteDanglingResponseTests {
         )
 
         let items = try await Self.deleteImage(result: result, ref: "alpine@sha256:ddd444")
-        #expect(items.compactMap(\.Untagged) == ["docker.io/library/alpine@sha256:ddd444"])
+        #expect(items.compactMap(\.Untagged) == ["alpine@sha256:ddd444"])
     }
 
     @Test("Deleting a tagged image still returns Untagged (and Deleted when layers are freed)")
@@ -58,7 +58,7 @@ struct ImageDeleteDanglingResponseTests {
         )
 
         let items = try await Self.deleteImage(result: result, ref: "alpine:latest")
-        #expect(items.compactMap(\.Untagged) == ["docker.io/library/alpine:latest"])
+        #expect(items.compactMap(\.Untagged) == ["alpine:latest"])
         #expect(items.compactMap(\.Deleted) == ["sha256:bbb222"])
     }
 
@@ -71,7 +71,7 @@ struct ImageDeleteDanglingResponseTests {
         )
 
         let items = try await Self.deleteImage(result: result, ref: "alpine:extra")
-        #expect(items.compactMap(\.Untagged) == ["docker.io/library/alpine:extra"])
+        #expect(items.compactMap(\.Untagged) == ["alpine:extra"])
         #expect(items.compactMap(\.Deleted).isEmpty)
     }
 

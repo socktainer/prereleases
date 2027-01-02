@@ -26,8 +26,12 @@ struct ImageListFilterTests {
         #expect(ImageListFilter.repoTags(for: "untagged@sha256:abc123") == [])
         #expect(ImageListFilter.repoTags(for: "") == [])
         #expect(ImageListFilter.isDangling(repoTags: ImageListFilter.repoTags(for: "untagged@sha256:abc123")))
-        #expect(ImageListFilter.repoTags(for: "docker.io/library/alpine:latest") == ["docker.io/library/alpine:latest"])
-        #expect(ImageListFilter.repoTags(for: "docker.io/library/alpine@sha256:abc123") == ["docker.io/library/alpine@sha256:abc123"])
+        // A named image is shown in Docker's familiar form (issue #617); another registry's is unchanged.
+        #expect(ImageListFilter.repoTags(for: "docker.io/library/alpine:latest") == ["alpine:latest"])
+        #expect(ImageListFilter.repoTags(for: "docker.io/library/alpine@sha256:abc123") == ["alpine@sha256:abc123"])
+        #expect(ImageListFilter.repoTags(for: "docker.io/team/app:1") == ["team/app:1"])
+        #expect(ImageListFilter.repoTags(for: "quay.io/podman/hello:latest") == ["quay.io/podman/hello:latest"])
+        #expect(ImageListFilter.repoTags(for: "localhost:5000/app:1") == ["localhost:5000/app:1"])
     }
 
     // MARK: - reference familiar-form matching

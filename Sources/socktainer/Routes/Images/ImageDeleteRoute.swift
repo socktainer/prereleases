@@ -80,7 +80,8 @@ extension ImageDeleteRoute {
             //   {Deleted}  for the image layers freed (only when the last reference was removed)
             var deleteResponse: [ImageDeleteResponseItem] = []
             if !isDangling {
-                deleteResponse.append(ImageDeleteResponseItem(Deleted: nil, Untagged: result.untagged))
+                // In Docker's familiar form, like the RepoTags the client read the tag from.
+                deleteResponse.append(ImageDeleteResponseItem(Deleted: nil, Untagged: ImageListFilter.familiarize(result.untagged)))
             }
             if let digest = result.deletedDigest {
                 deleteResponse.append(ImageDeleteResponseItem(Deleted: digest, Untagged: nil))
