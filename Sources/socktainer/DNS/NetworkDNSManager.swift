@@ -71,6 +71,11 @@ actor NetworkDNSManager {
         }
     }
 
+    /// How a forwarder is stopped: killed at once. It holds no state, and with the default
+    /// grace period every network removal waited the five seconds out (it does not exit on
+    /// SIGTERM), which made `docker compose down` that much slower.
+    static let sidecarStop = ContainerStopOptions(timeoutInSeconds: 0, signal: nil)
+
     /// Removes the DNS forwarder container for `networkId`.
     /// Called when a user network is deleted.
     func cleanupDNSContainer(networkId: String) async {
@@ -81,7 +86,7 @@ actor NetworkDNSManager {
                 return  // container already gone
             }
             if snapshot.status == .running {
-                try? await client.stop(id: containerId)
+                try? await client.stop(id: containerId, opts: Self.sidecarStop)
             }
             // Retry deletion: Apple Container may need a moment to fully release
             // the container from the network after stop. Retry up to 3 times with
@@ -118,7 +123,7 @@ actor NetworkDNSManager {
                 continue
             }
             log.info("[dns-manager] removing stale DNS container: \(container.id)")
-            if container.status == .running { try? await client.stop(id: container.id) }
+            if container.status == .running { try? await client.stop(id: container.id, opts: Self.sidecarStop) }
             try? await client.delete(id: container.id)
         }
     }
@@ -194,7 +199,7 @@ actor NetworkDNSManager {
 
         // Remove any stale container first
         if let existing = try? await containerClient.get(id: containerId) {
-            if existing.status == .running { try? await containerClient.stop(id: containerId) }
+            if existing.status == .running { try? await containerClient.stop(id: containerId, opts: Self.sidecarStop) }
             try? await containerClient.delete(id: containerId)
         }
 
@@ -216,7 +221,7 @@ actor NetworkDNSManager {
             try await process.start()
             try io.closeAfterStart()
         } catch {
-            try? await client.stop(id: id)
+            try? await client.stop(id: id, opts: Self.sidecarStop)
             try? await client.delete(id: id)
             throw ContainerizationError(.internalError, message: "failed to start DNS container: \(error)")
         }
