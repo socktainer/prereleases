@@ -13,17 +13,9 @@ struct StubsTCK {
         ("STB-005", .GET, "/nodes"),
         ("STB-006", .GET, "/nodes/{id}"),
         ("STB-007", .POST, "/nodes/{id}/update"),
-        ("STB-008", .GET, "/plugins"),
         ("STB-009", .POST, "/plugins/create"),
         ("STB-010", .GET, "/plugins/privileges"),
         ("STB-011", .POST, "/plugins/pull"),
-        ("STB-012", .DELETE, "/plugins/{name}"),
-        ("STB-013", .POST, "/plugins/{name}/disable"),
-        ("STB-014", .POST, "/plugins/{name}/enable"),
-        ("STB-015", .GET, "/plugins/{name}/json"),
-        ("STB-016", .POST, "/plugins/{name}/push"),
-        ("STB-017", .POST, "/plugins/{name}/set"),
-        ("STB-018", .POST, "/plugins/{name}/upgrade"),
         ("STB-019", .GET, "/secrets"),
         ("STB-020", .POST, "/secrets/create"),
         ("STB-021", .GET, "/secrets/{id}"),
@@ -45,6 +37,25 @@ struct StubsTCK {
         ("STB-037", .GET, "/tasks/{id}/logs"),
         ("STB-038", .POST, "/session"),
     ]
+
+    /// Without plugins the list is empty and any plugin asked for by name is not found, as on
+    /// a dockerd that has none.
+    static let namedPlugin: [(String, HTTPMethod, String)] = [
+        ("STB-012", .DELETE, "/plugins/{name}"), ("STB-013", .POST, "/plugins/{name}/disable"), ("STB-014", .POST, "/plugins/{name}/enable"),
+        ("STB-015", .GET, "/plugins/{name}/json"), ("STB-016", .POST, "/plugins/{name}/push"), ("STB-017", .POST, "/plugins/{name}/set"),
+        ("STB-018", .POST, "/plugins/{name}/upgrade"),
+    ]
+
+    @Test func thereAreNoPlugins() async throws {
+        try await TCK.check("STB-008", .GET, "/plugins") { $0.json.array.isEmpty }
+        for (id, method, pattern) in Self.namedPlugin {
+            // dockerd reads `timeout` before it looks for the plugin to enable, and wants the `remote`
+            // of an upgrade, which it would then go and fetch: that one is checked here only.
+            try await TCK.check(
+                id, method, pattern, "tck-none", query: id == "STB-014" ? ["timeout": "0"] : [:], expect: 404, socktainerOnly: id == "STB-018"
+            ) { $0["message"].string?.contains("not found") == true }
+        }
+    }
 
     @Test func unsupportedEndpointsAnswerAnError() async throws {
         for (id, method, pattern) in Self.stubs {

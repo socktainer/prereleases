@@ -6,6 +6,9 @@ struct PluginsRoute: RouteCollection {
     }
 
     static func handler(_ req: Request) async throws -> Response {
-        NotImplemented.respond("/plugins", req.method.rawValue)
+        // No plugins: an empty list, as dockerd answers without any, so `docker plugin ls` works.
+        var headers = HTTPHeaders()
+        headers.replaceOrAdd(name: .contentType, value: "application/json")
+        return Response(status: .ok, headers: headers, body: .init(string: "[]"))
     }
 }

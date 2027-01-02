@@ -20,12 +20,23 @@ struct StubRouteMethodTests {
         }
     }
 
-    @Test(arguments: [(HTTPMethod.POST, "/v1.51/session"), (.DELETE, "/v1.51/plugins/some-plugin"), (.GET, "/v1.51/plugins/some-plugin/json")])
-    func theApiMethodGetsTheNotSupportedAnswer(method: HTTPMethod, path: String) async throws {
+    @Test func theSessionGetsTheNotSupportedAnswer() async throws {
         try await withStubs { app in
-            try await app.testing().test(method, path) { res async in
+            try await app.testing().test(.POST, "/v1.51/session") { res async in
                 #expect(res.status == .internalServerError)
                 #expect(res.body.string.contains("message"))
+            }
+        }
+    }
+
+    /// There are no plugins, so one asked for by name is not found, in dockerd's words.
+    /// `docker inspect <missing>` relies on the 404 to say "no such object".
+    @Test(arguments: [(HTTPMethod.DELETE, "/v1.51/plugins/some-plugin"), (.GET, "/v1.51/plugins/some-plugin/json")])
+    func aPluginIsNotFound(method: HTTPMethod, path: String) async throws {
+        try await withStubs { app in
+            try await app.testing().test(method, path) { res async in
+                #expect(res.status == .notFound)
+                #expect(res.body.string == #"{"message":"plugin \"some-plugin\" not found"}"#)
             }
         }
     }
