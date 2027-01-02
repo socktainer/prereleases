@@ -424,6 +424,21 @@ public struct NetworkIPAMConfig: Codable, Sendable {
 public struct NetworkIPAM: Codable, Sendable {
     public let Driver: String
     public let Config: [NetworkIPAMConfig]
+    /// Driver options; none are supported, and moby sends the key as null then.
+    public let Options: [String: String]?
+
+    public init(Driver: String, Config: [NetworkIPAMConfig], Options: [String: String]? = nil) {
+        self.Driver = Driver
+        self.Config = Config
+        self.Options = Options
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(Driver, forKey: .Driver)
+        try container.encode(Config, forKey: .Config)
+        try container.encode(Options, forKey: .Options)
+    }
 }
 
 // `/volumes` related

@@ -21,7 +21,10 @@ struct NetworkListRoute: RouteCollection {
 
         do {
             let networks = try await networkClient.list(filters: filtersJSONString, logger: req.logger)
-            return Response(status: .ok, body: .init(data: try JSONEncoder().encode(networks)))
+            // A listed network has no `Containers` in Docker's reply; an inspected one has.
+            let encoder = JSONEncoder()
+            encoder.userInfo[RESTNetworkSummary.listing] = true
+            return Response(status: .ok, body: .init(data: try encoder.encode(networks)))
         } catch {
             return Response(status: .internalServerError, body: .init(string: "Failed to list networks: \(error)"))
         }
