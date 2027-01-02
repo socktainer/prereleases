@@ -105,7 +105,7 @@ struct ContainerListRouteNetworkSettingsTests {
                 #expect(endpoint?.IPPrefixLen == 24)
                 #expect(endpoint?.GlobalIPv6Address == "fd18:2f24:9eff:1:1c1e:56ff:fe7c:1a2b")
                 #expect(endpoint?.GlobalIPv6PrefixLen == 64)
-                #expect(endpoint?.IPv6Gateway == nil)
+                #expect((endpoint?.IPv6Gateway ?? "").isEmpty)  // sent empty, as Docker does
             }
         }
     }
@@ -125,8 +125,8 @@ struct ContainerListRouteNetworkSettingsTests {
             try await app.testing().test(.GET, "/v1.51/containers/json") { res async throws in
                 let summaries = try res.content.decode([RESTContainerSummary].self)
                 let endpoint = summaries.first?.NetworkSettings.Networks?["mynet"]
-                #expect(endpoint?.GlobalIPv6Address == nil)
-                #expect(endpoint?.GlobalIPv6PrefixLen == nil)
+                #expect((endpoint?.GlobalIPv6Address ?? "").isEmpty)  // sent empty, as Docker does
+                #expect((endpoint?.GlobalIPv6PrefixLen ?? 0) == 0)
             }
         }
     }

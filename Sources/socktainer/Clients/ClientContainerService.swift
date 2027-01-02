@@ -408,6 +408,15 @@ struct ClientContainerService: ClientContainerProtocol {
                 // ContainerListRoute). The filter is applied there after this call
                 // so we skip it here to avoid a stale heuristic.
                 break
+            case "annotation":
+                // `key` or `key=value`, every one of them, among the annotations set at create (API 1.55).
+                result = result.filter { container in
+                    let annotations = ContainerCreateRoute.annotations(from: container.configuration.labels) ?? [:]
+                    return values.allSatisfy { filter in
+                        guard let separator = filter.firstIndex(of: "=") else { return annotations[filter] != nil }
+                        return annotations[String(filter[..<separator])] == String(filter[filter.index(after: separator)...])
+                    }
+                }
             case "volume":
                 // A volume name or a mount point, as moby matches it.
                 result = result.filter { container in

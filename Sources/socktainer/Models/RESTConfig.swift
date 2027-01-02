@@ -116,6 +116,8 @@ struct HostConfig: Content {
     let Sysctls: [String: String]?
     let ConsoleSize: [Int]?
     let CgroupnsMode: String?
+    /// Arbitrary key/value metadata set at create, which is not a label (API 1.43).
+    let Annotations: [String: String]?
 
     public init(
         networkMode: String? = nil,
@@ -124,7 +126,8 @@ struct HostConfig: Content {
         autoRemove: Bool? = nil,
         ulimits: [Ulimit]? = nil,
         memory: Int? = nil,
-        nanoCpus: Int? = nil
+        nanoCpus: Int? = nil,
+        annotations: [String: String]? = nil
     ) {
         self.Binds = nil
         self.BlkioWeight = nil
@@ -197,6 +200,7 @@ struct HostConfig: Content {
         self.Sysctls = nil
         self.ConsoleSize = nil
         self.CgroupnsMode = nil
+        self.Annotations = annotations
     }
 }
 
@@ -329,6 +333,34 @@ struct ContainerEndpointSettings: Content {
     let GlobalIPv6PrefixLen: Int?
     let MacAddress: String?
     let DriverOpts: [String: String]?
+
+    /// The keys moby's `EndpointSettings` has besides the ones stored here.
+    private enum MobyKeys: String, CodingKey {
+        case DNSNames, GwPriority
+    }
+
+    /// Every key, always, as moby encodes an endpoint: what is unknown is null, an empty
+    /// string or zero rather than absent, so a client finds the keys it reads.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(IPAMConfig, forKey: .IPAMConfig)
+        try container.encode(Links, forKey: .Links)
+        try container.encode(Aliases, forKey: .Aliases)
+        try container.encode(NetworkID ?? "", forKey: .NetworkID)
+        try container.encode(EndpointID ?? "", forKey: .EndpointID)
+        try container.encode(Gateway ?? "", forKey: .Gateway)
+        try container.encode(IPAddress ?? "", forKey: .IPAddress)
+        try container.encode(IPPrefixLen ?? 0, forKey: .IPPrefixLen)
+        try container.encode(IPv6Gateway ?? "", forKey: .IPv6Gateway)
+        try container.encode(GlobalIPv6Address ?? "", forKey: .GlobalIPv6Address)
+        try container.encode(GlobalIPv6PrefixLen ?? 0, forKey: .GlobalIPv6PrefixLen)
+        try container.encode(MacAddress ?? "", forKey: .MacAddress)
+        try container.encode(DriverOpts, forKey: .DriverOpts)
+        var moby = encoder.container(keyedBy: MobyKeys.self)
+        // The names the container answers to on the network are its aliases here.
+        try moby.encode(Aliases, forKey: .DNSNames)
+        try moby.encode(0, forKey: .GwPriority)
+    }
 }
 
 struct ContainerIPAMConfig: Content {

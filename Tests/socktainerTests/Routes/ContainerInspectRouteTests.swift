@@ -238,7 +238,7 @@ struct ContainerInspectRouteNetworkSettingsTests {
         }
     }
 
-    @Test("A network without aliases reports no Aliases key at all")
+    @Test("A network without aliases reports null Aliases, never an empty list")
     func networkWithoutAliasesReportsNoAliases() async throws {
         let attachment = try ContainerResource.Attachment(
             network: "mynet",
@@ -260,8 +260,8 @@ struct ContainerInspectRouteNetworkSettingsTests {
                 let networkSettings = try #require(body["NetworkSettings"] as? [String: Any])
                 let networks = try #require(networkSettings["Networks"] as? [String: Any])
                 let endpoint = try #require(networks["mynet"] as? [String: Any])
-                // Aliases must be absent, never an empty list.
-                #expect(endpoint["Aliases"] == nil)
+                // Never an empty list: null, which is what Docker sends for an endpoint without aliases.
+                #expect(endpoint["Aliases"] is NSNull)
             }
         }
     }
@@ -311,9 +311,9 @@ struct ContainerInspectRouteNetworkSettingsTests {
             try await app.testing().test(.GET, "/v1.51/containers/c1/json") { res async throws in
                 let inspect = try res.content.decode(RESTContainerInspect.self)
                 let endpoint = inspect.NetworkSettings.Networks?["mynet"]
-                #expect(endpoint?.GlobalIPv6Address == nil)
-                #expect(endpoint?.GlobalIPv6PrefixLen == nil)
-                #expect(endpoint?.IPv6Gateway == nil)
+                #expect((endpoint?.GlobalIPv6Address ?? "").isEmpty)  // sent empty, as Docker does
+                #expect((endpoint?.GlobalIPv6PrefixLen ?? 0) == 0)
+                #expect((endpoint?.IPv6Gateway ?? "").isEmpty)  // sent empty, as Docker does
             }
         }
     }
@@ -341,7 +341,7 @@ struct ContainerInspectRouteNetworkSettingsTests {
                 #expect(endpoint?.IPAddress == "192.168.64.5")
                 #expect(endpoint?.GlobalIPv6Address == "fd18:2f24:9eff:1:1c1e:56ff:fe7c:1a2b")
                 #expect(endpoint?.GlobalIPv6PrefixLen == 64)
-                #expect(endpoint?.IPv6Gateway == nil)
+                #expect((endpoint?.IPv6Gateway ?? "").isEmpty)  // sent empty, as Docker does
             }
         }
     }

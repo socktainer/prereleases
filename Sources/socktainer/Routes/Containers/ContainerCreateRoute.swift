@@ -495,6 +495,12 @@ extension ContainerCreateRoute {
                 containerLabels[ContainerCreateRoute.portBindingsLabel] = portBindingsLabel
             }
 
+            // Apple Container has no annotations: kept the same way, for inspect, the list and
+            // its `annotation` filter.
+            if let annotationsLabel = ContainerCreateRoute.annotationsLabelValue(for: body.HostConfig?.Annotations) {
+                containerLabels[ContainerCreateRoute.annotationsLabel] = annotationsLabel
+            }
+
             if !dnsNames.isEmpty {
                 containerLabels["socktainer.dns.names"] = dnsNames.joined(separator: ",")
             }
@@ -1438,6 +1444,21 @@ extension ContainerCreateRoute {
     }
 
     static let portBindingsLabel = "socktainer.port-bindings"
+    static let annotationsLabel = "socktainer.annotations"
+
+    /// The label value that keeps a create request's `HostConfig.Annotations`; nil for none.
+    static func annotationsLabelValue(for annotations: [String: String]?) -> String? {
+        guard let annotations, !annotations.isEmpty else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(annotations)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// The annotations a container was created with, read back from its labels; nil for none.
+    static func annotations(from labels: [String: String]) -> [String: String]? {
+        guard let json = labels[annotationsLabel] else { return nil }
+        return try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))
+    }
 
     static func portBindingsLabelValue(for bindings: [String: [PortBinding]]?, logger: Logger) -> String? {
         // An empty request is kept too: Docker reports {} for it, even when -P published ports.

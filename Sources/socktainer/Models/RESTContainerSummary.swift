@@ -32,7 +32,14 @@ struct RESTContainerSummary: Content {
     let HostConfig: ContainerHostConfig
     let NetworkSettings: ContainerNetworkSummary
     let Mounts: [ContainerMountPoint]
-    let Platform: String
+    /// The health of the container (API 1.52), `none` without a healthcheck.
+    let Health: ContainerHealthSummary?
+}
+
+/// moby's `ContainerHealthSummary`: the status and failing streak, without the probe log.
+struct ContainerHealthSummary: Content {
+    let Status: String
+    let FailingStreak: Int
 }
 
 struct RESTContainerInspect: Content {

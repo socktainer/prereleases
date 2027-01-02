@@ -39,7 +39,7 @@ extension ContainerInspectRoute {
     /// container's configured attachments regardless of run state. Falling
     /// back to the persisted `configuration.networks` keeps that parity,
     /// though the IP/gateway are unknown without a live sandbox.
-    private static func networkEndpoints(for container: ContainerSnapshot, dnsDomain: String?) -> [String: ContainerEndpointSettings] {
+    static func networkEndpoints(for container: ContainerSnapshot, dnsDomain: String?) -> [String: ContainerEndpointSettings] {
         // uniquingKeysWith rather than uniqueKeysWithValues: nothing in Attachment's array-based
         // storage guarantees distinct .network names, and a duplicate would otherwise trap.
         let aliasesByNetwork = container.configuration.endpointAliasesByNetwork(dnsDomain: dnsDomain)
@@ -221,7 +221,8 @@ extension ContainerInspectRoute {
                 autoRemove: autoRemove,
                 ulimits: Self.hostConfigUlimits(from: container.configuration.initProcess.rlimits),
                 memory: Self.hostConfigMemory(container.configuration.resources),
-                nanoCpus: Self.hostConfigNanoCpus(container.configuration.resources)
+                nanoCpus: Self.hostConfigNanoCpus(container.configuration.resources),
+                annotations: ContainerCreateRoute.annotations(from: container.configuration.labels)
             )
             // `size=true` only: it asks Apple Container for the container's disk usage.
             let size = MobyBool.queryValue(req.query["size"] as String?) ? await ContainerDiskSize.of(container.id) : nil

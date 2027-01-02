@@ -95,7 +95,7 @@ struct DockerContainerFilterUtility {
     static func parseContainerFilters(filtersParam: String?, logger: Logger) throws -> [String: [String]] {
         let allowedKeys: Set<String> = [
             "status", "exited", "label", "name", "id", "ancestor", "before", "since", "health",
-            "volume", "expose", "isolation", "is-task", "network", "publish",
+            "volume", "expose", "isolation", "is-task", "network", "publish", "annotation",
         ]
         let parsed = try DockerFilterParser.parse(filtersParam, allowedKeys: allowedKeys)
         logger.debug("Decoded filters: \(parsed)")

@@ -403,7 +403,7 @@ extension SystemDFRoute {
             HostConfig: ContainerHostConfig(NetworkMode: networkMode, Annotations: nil),
             NetworkSettings: ContainerNetworkSummary(Networks: networkSettings.isEmpty ? nil : networkSettings),
             Mounts: mounts,
-            Platform: "linux"
+            Health: nil
         )
     }
 }

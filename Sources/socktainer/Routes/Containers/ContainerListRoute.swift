@@ -17,6 +17,20 @@ struct ContainerListRoute: RouteCollection {
 }
 
 extension ContainerListRoute {
+    /// The descriptor of the image the container was created from, with the platform it runs
+    /// as (`ImageManifestDescriptor`, API 1.48).
+    /// `annotations`: those of the image's manifest for that platform, when they are known.
+    static func imageManifestDescriptor(of container: ContainerSnapshot, annotations: [String: String]? = nil) -> ImageOCIDescriptor {
+        let descriptor = container.configuration.image.descriptor
+        let platform = container.configuration.platform
+        return ImageOCIDescriptor(
+            mediaType: descriptor.mediaType, digest: descriptor.digest, size: descriptor.size, urls: descriptor.urls,
+            annotations: annotations ?? descriptor.annotations,
+            platform: ImageOCIPlatform(
+                architecture: platform.architecture, os: platform.os, osVersion: platform.osVersion, osFeatures: platform.osFeatures,
+                variant: platform.variant))
+    }
+
     /// The `exited=<code>` filter: the container's exit code is one of the codes asked for.
     static func exitCode(_ code: Int32, matches values: [String]) -> Bool {
         values.contains { Int32($0) == code }
@@ -84,13 +98,10 @@ extension ContainerListRoute {
 
                 let networkMode = container.networkMode
 
-                let aliasesByNetwork = container.configuration.endpointAliasesByNetwork(dnsDomain: req.application.dnsDomain)
-                let networkSettings = Dictionary(
-                    container.networks.map { attachment in
-                        (attachment.network, ContainerEndpointSettings.live(attachment, aliases: aliasesByNetwork[attachment.network]))
-                    },
-                    uniquingKeysWith: { first, _ in first }
-                )
+                // As inspect reports them: the live attachments, or for a container that is not
+                // running the networks it is configured for.
+                let networkSettings = ContainerInspectRoute.networkEndpoints(for: container, dnsDomain: req.application.dnsDomain)
+                let health = await healthManager?.currentHealth(for: container.id)
 
                 let mounts = DockerEnvFile.reported(container.configuration.mounts).map { mount in
                     let mountType: String
@@ -163,7 +174,8 @@ extension ContainerListRoute {
                     Names: ["/" + container.id],
                     Image: container.configuration.image.reference,
                     ImageID: container.configuration.image.digest,
-                    ImageManifestDescriptor: nil,
+                    ImageManifestDescriptor: ContainerListRoute.imageManifestDescriptor(
+                        of: container, annotations: await ImageManifestAnnotations.shared.annotations(of: container)),
                     Command: ([container.configuration.initProcess.executable] + container.configuration.initProcess.arguments).joined(separator: " "),
                     Created: createdTimestamp,
                     Ports: ports,
@@ -173,10 +185,11 @@ extension ContainerListRoute {
                     Labels: LabelNormalization.restore(container.configuration.labels),
                     State: mobyState,
                     Status: statusStr,
-                    HostConfig: ContainerHostConfig(NetworkMode: networkMode, Annotations: nil),
+                    HostConfig: ContainerHostConfig(
+                        NetworkMode: networkMode, Annotations: ContainerCreateRoute.annotations(from: container.configuration.labels)),
                     NetworkSettings: ContainerNetworkSummary(Networks: networkSettings.isEmpty ? nil : networkSettings),
                     Mounts: mounts,
-                    Platform: "linux"  // Apple containers always run linux platform
+                    Health: ContainerHealthSummary(Status: health?.Status ?? "none", FailingStreak: health?.FailingStreak ?? 0)
                 )
                 summaries.append(summary)
             }
