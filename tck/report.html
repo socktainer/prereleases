@@ -167,6 +167,21 @@ function summarise(outcomeById, registeredSet, sigById, refSigById) {
     comparable: comparable.length, same: comparable.filter(id => sigById[id] === refSigById[id]).length,
   };
 }
+// Field parity: of all the reply fields (path and type) either engine sends in the checks both
+// ran, the share both send. Where check parity is all or nothing, this says how close a large
+// reply such as an inspect is.
+const fields = (() => {
+  let shared = 0, all = 0;
+  for (const c of sock) {
+    const o = refById[c.id];
+    if (!o || o.outcome === 'skip' || c.outcome === 'skip' || c.cli) continue;
+    const mine = new Set(c.shape || []), theirs = new Set(o.shape || []);
+    const union = new Set([...mine, ...theirs]);
+    all += union.size;
+    shared += [...mine].filter(x => theirs.has(x)).length;
+  }
+  return { shared, all };
+})();
 const refSigs = Object.fromEntries(ref.filter(c => c.outcome !== 'skip').map(c => [c.id, answer(c.outcome, c.sig)]));
 const now = summarise(Object.fromEntries(sock.map(c => [c.id, c.outcome])), registered, Object.fromEntries(sock.map(c => [c.id, answer(c.outcome, c.sig)])), refSigs);
 
@@ -181,6 +196,7 @@ $('tiles').innerHTML = [
   ['Implemented', pct(now.implemented, now.applicable) + '%', `${now.implemented}/${now.applicable} endpoints registered`],
   ['Covered', pct(now.covered, now.applicable) + '%', `${now.covered}/${now.applicable} endpoints have a check`],
   ['Parity', now.comparable ? pct(now.same, now.comparable) + '%' : '—', now.comparable ? `${now.same}/${now.comparable} checks answer like the reference` : 'needs a reference run'],
+  ['Field parity', fields.all ? pct(fields.shared, fields.all) + '%' : '—', fields.all ? `${fields.shared}/${fields.all} reply fields are the same on both engines` : 'needs a reference run'],
   ['Checks', `${passing}/${ran}`, `${sock.filter(c => c.outcome === 'xfail').length} known issues, ${sock.filter(c => c.outcome === 'fail' || c.outcome === 'xpass').length} failing`],
 ].map(([l, v, n]) => `<div class="tile"><span class="label">${l}</span><b>${v}</b><span class="label">${n}</span></div>`).join('');
 

@@ -471,7 +471,8 @@ struct JSON: @unchecked Sendable {
     ///   depend on what happens to be on the machine: they fold into `*`;
     /// - which of `null`, `[]` and `{}` stands for "nothing": all three are `empty`. A key that
     ///   is absent altogether still differs from one that is there and empty;
-    /// - ids and the names this run gave its resources.
+    /// - ids and the names this run gave its resources;
+    /// - in a list, what was on the machine before the run (see `ownElements`).
     var shape: [String] {
         var paths = Set<String>()
         func walk(_ value: Any?, _ path: String, dataKeys: Bool) {
@@ -483,7 +484,7 @@ struct JSON: @unchecked Sendable {
                 }
             case let list as [Any]:
                 if list.isEmpty { paths.insert("\(path):empty") }
-                for child in list { walk(child, "\(path)[]", dataKeys: false) }
+                for child in JSON.ownElements(of: list) { walk(child, "\(path)[]", dataKeys: false) }
             case is String: paths.insert("\(path):string")
             case let number as NSNumber:
                 paths.insert("\(path):\(CFGetTypeID(number) == CFBooleanGetTypeID() ? "bool" : "number")")
@@ -493,6 +494,32 @@ struct JSON: @unchecked Sendable {
         if raw != nil { walk(raw, "", dataKeys: false) }
         return paths.sorted()
     }
+
+    /// In a list that holds both what this run created and what was on the machine already
+    /// (the user's own containers, images, volumes), only the run's elements: the others are
+    /// not the same on two machines, and would make an unfiltered list differ for no reason.
+    /// A list of resources (containers, images, networks, volumes) with none of the run's
+    /// elements counts as empty; any other list without them is taken whole.
+    private static func ownElements(of list: [Any]) -> [Any] {
+        let own = list.filter { element in
+            guard element is [String: Any] || element is [Any], let data = try? JSONSerialization.data(withJSONObject: element) else { return false }
+            let text = String(decoding: data, as: UTF8.self)
+            return ownMarkers.contains { text.contains($0) }
+        }
+        // A list of resources with none of the run's is, for the comparison, an empty one: what
+        // it holds is the user's. Any other list (search results, log entries) is taken whole.
+        if own.isEmpty, list.contains(where: { ($0 as? [String: Any]).map { $0["Id"] != nil || $0["Mountpoint"] != nil } ?? false }) {
+            return []
+        }
+        return own.isEmpty ? list : own
+    }
+
+    /// What marks an element as the run's: its name prefix, its label, or one of the images
+    /// every run pulls (the test image, and the one the pull checks use).
+    private static let ownMarkers: [String] = {
+        let testImage = TCK.image.split(separator: ":").first.map(String.init) ?? TCK.image
+        return ["tck-", #""tck":"1""#, "podman/hello", "\"\(testImage):", "/\(testImage):", "\"\(testImage)@", "/\(testImage)@"]
+    }()
 
     /// The objects whose keys are data, not schema: what is under them is compared, not how
     /// the entries are named.
