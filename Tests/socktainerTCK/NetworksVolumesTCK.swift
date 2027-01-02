@@ -20,7 +20,7 @@ struct NetworksTCK {
         try await TCK.check("NET-005", .GET, "/networks/{id}", name) { $0["Id"].string == id }
         try await TCK.check(
             "NET-006", .POST, "/networks/create", json: ["Name": name, "Labels": TCK.labels], expect: 409,
-            knownIssue: "#614 creating a network whose name is taken succeeds")
+            knownIssue: "#614 deliberate: network create is idempotent, for tools that issue it twice (#249)")
 
         try await TCK.withContainer(start: false) { container in
             try await TCK.check("NET-007", .POST, "/networks/{id}/connect", id, json: ["Container": container])

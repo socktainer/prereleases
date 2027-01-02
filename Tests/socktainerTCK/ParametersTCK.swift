@@ -19,13 +19,13 @@ struct ParametersTCK {
             let future = "\(Int(Date().timeIntervalSince1970) + 3600)"
             try await TCK.check(
                 "PRM-003", .GET, "/containers/{id}/logs", id, query: out.merging(["since": future]) { a, _ in a },
-                knownIssue: "#626 logs ignore since and until"
+                knownIssue: "#626 platform limit: the log Apple container writes has no time per line"
             ) {
                 !$0.text.contains("line")
             }
             try await TCK.check(
                 "PRM-004", .GET, "/containers/{id}/logs", id, query: out.merging(["until": "1"]) { a, _ in a },
-                knownIssue: "#626 logs ignore since and until"
+                knownIssue: "#626 platform limit: the log Apple container writes has no time per line"
             ) {
                 !$0.text.contains("line")
             }
@@ -272,7 +272,7 @@ struct ParametersTCK {
                 let context = try await TCK.tar(["Dockerfile": dockerfile])
                 let reply = try await TCK.check(
                     id, .POST, "/build", query: query.merging(["t": tag]) { a, _ in a }, body: context, contentType: "application/x-tar",
-                    knownIssue: id == "PRM-100" ? "#631 build does not apply extrahosts" : nil
+                    knownIssue: id == "PRM-100" ? "#631 platform limit: Apple's builder has no option to add hosts" : nil
                 ) { !$0.text.contains("errorDetail") }
                 trash("/images/\(tag)", query: ["force": "true"])
                 return reply
