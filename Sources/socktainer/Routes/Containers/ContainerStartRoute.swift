@@ -18,6 +18,23 @@ struct ContainerStartQuery: Content {
 }
 
 extension ContainerStartRoute {
+    /// Virtualization.framework's refusal of a disk image it cannot attach (issue #671).
+    static func isInvalidStorageAttachment(_ error: any Error) -> Bool {
+        String(describing: error).contains("storage device attachment is invalid")
+    }
+
+    /// A named volume `container` mounts that a running container other than itself has
+    /// mounted too, with that container's name; nil when there is none.
+    static func volumeHeldElsewhere(by running: [ContainerSnapshot], neededBy container: ContainerSnapshot) -> (volume: String, holder: String)? {
+        let needed = Set(container.configuration.mounts.compactMap { $0.isVolume ? $0.volumeName : nil })
+        for other in running where other.id != container.id && other.status == .running {
+            if let shared = other.configuration.mounts.compactMap({ $0.isVolume ? $0.volumeName : nil }).first(where: needed.contains) {
+                return (shared, other.id)
+            }
+        }
+        return nil
+    }
+
     /// How many consecutive `getContainer` failures the unknown-exit observer tolerates
     /// before it stops polling (100ms apart) and leaves cleanup to the next lifecycle.
     static let unknownExitProbeFailureLimit = 50
@@ -87,6 +104,17 @@ extension ContainerStartRoute {
                         container: container, codeGeneration: codeGeneration, client: client, req: req)
                 }
                 if gone { throw Abort(.notFound, reason: "No such container: \(id)") }
+                // The usual reason for a refused VM configuration: a volume another running
+                // container holds. Said in plain words, in place of Virtualization's error.
+                if ContainerStartRoute.isInvalidStorageAttachment(error),
+                    let held = ContainerStartRoute.volumeHeldElsewhere(
+                        by: (try? await client.list(showAll: false, filters: [:])) ?? [], neededBy: container)
+                {
+                    throw Abort(
+                        .conflict,
+                        reason: "volume \(held.volume) is in use by running container \(held.holder): "
+                            + "a named volume can be mounted by one running container at a time (Apple container attaches it to a single virtual machine)")
+                }
                 throw Abort(.internalServerError, reason: ContainerStartRoute.startFailureReason(error))
             }
             req.logger.debug("Started container \(id)")
