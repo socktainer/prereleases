@@ -7,7 +7,7 @@ This file is the primary instruction surface for agents contributing to Socktain
 Socktainer is a Swift CLI/daemon that exposes a **Docker-compatible REST API** on top of Apple's containerization libraries. It allows Docker CLI clients to interact with local containers on macOS using the Docker API surface.
 
 - **Target platform**: macOS on Apple Silicon (arm64) only
-- **API compatibility**: [Docker Engine API v1.51](https://github.com/moby/moby/blob/v28.5.2/api/swagger.yaml)
+- **API compatibility**: [Docker Engine API v1.57](https://github.com/moby/moby/blob/docker-v29.10.2/api/swagger.yaml)
 - **Repository**: <https://github.com/socktainer/socktainer>
 - **License**: Apache 2.0
 

@@ -296,7 +296,7 @@ jobs:
           sudo docker version | grep 'socktainer'
           # expect specific Docker engine API versions
           sudo docker version | grep '1.32'
-          sudo docker version | grep '1.51'
+          sudo docker version | grep '1.57'
 
       - name: check network with socktainer
         run: |

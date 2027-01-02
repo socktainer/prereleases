@@ -10,6 +10,33 @@ struct SystemDFResponse: Vapor.Content {
     let Containers: [RESTContainerSummary]?
     let Volumes: [Volume]?
     let BuildCache: [RESTBuildCache]?
+    // API 1.52 and later: clients from API 1.53 on read only these. The fields above are
+    // still sent to every client, as dockerd does for API 1.52.
+    var ImageUsage: DiskUsage<RESTImageSummary>?
+    var ContainerUsage: DiskUsage<RESTContainerSummary>?
+    var VolumeUsage: DiskUsage<Volume>?
+    var BuildCacheUsage: DiskUsage<RESTBuildCache>?
+}
+
+/// moby's per-type `DiskUsage` (API 1.52). The counts are the ones the Docker CLI worked out
+/// itself from the item lists up to API 1.51.
+struct DiskUsage<Item: Codable & Sendable>: Vapor.Content {
+    let ActiveCount: Int64
+    let TotalCount: Int64
+    let Reclaimable: Int64
+    let TotalSize: Int64
+    let Items: [Item]
+
+    /// `size`: what an item adds to the total, and to the reclaimable space when it is not active.
+    init(_ items: [Item], totalSize: Int64? = nil, isActive: (Item) -> Bool, size: (Item) -> Int64) {
+        let total = totalSize ?? items.reduce(0) { $0 + size($1) }
+        let active = items.filter(isActive)
+        ActiveCount = Int64(active.count)
+        TotalCount = Int64(items.count)
+        TotalSize = total
+        Reclaimable = totalSize == nil ? items.filter { !isActive($0) }.reduce(0) { $0 + size($1) } : max(0, total - active.reduce(0) { $0 + size($1) })
+        Items = items
+    }
 }
 
 struct SystemDFQuery: Vapor.Content {
@@ -130,13 +157,23 @@ struct SystemDFRoute: RouteCollection {
             buildCache = nil
         }
 
-        let response = SystemDFResponse(
+        var response = SystemDFResponse(
             LayersSize: layersSize,
             Images: imageSummaries,
             Containers: containerSummaries,
             Volumes: volumeSummaries,
             BuildCache: buildCache
         )
+        // Images share layers, so their total is the store's, and what is reclaimable is
+        // that total less the active images.
+        response.ImageUsage = imageSummaries.map { DiskUsage($0, totalSize: layersSize ?? 0, isActive: { $0.Containers > 0 }, size: \.Size) }
+        response.ContainerUsage = containerSummaries.map {
+            DiskUsage($0, isActive: { ["running", "paused", "restarting"].contains($0.State) }, size: { $0.SizeRw ?? 0 })
+        }
+        response.VolumeUsage = volumeSummaries.map {
+            DiskUsage($0, isActive: { ($0.UsageData?.RefCount ?? 0) > 0 }, size: { max(0, $0.UsageData?.Size ?? 0) })
+        }
+        response.BuildCacheUsage = buildCache.map { DiskUsage($0, isActive: \.InUse, size: { $0.Shared ? 0 : $0.Size }) }
 
         return try await response.encodeResponse(status: .ok, for: req)
     }

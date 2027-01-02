@@ -34,7 +34,7 @@ body:
       description: |
         If this relates to Docker API compatibility, link to the relevant Docker Engine API endpoint or documentation.
       placeholder: |
-        https://docs.docker.com/reference/api/engine/version/v1.51/
+        https://docs.docker.com/reference/api/engine/version/v1.57/
     validations:
       required: false
 

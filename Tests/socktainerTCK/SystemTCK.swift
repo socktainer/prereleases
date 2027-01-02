@@ -31,7 +31,7 @@ struct SystemTCK {
     @Test func apiVersionRange() async throws {
         let version = try await TCK.request(.GET, "/version")
         let minimum = version["MinAPIVersion"].string ?? "1.32"
-        let maximum = version["ApiVersion"].string ?? "1.51"
+        let maximum = version["ApiVersion"].string ?? "1.57"
         try await TCK.check("SYS-015", .GET, "/version", apiVersion: minimum) { $0["ApiVersion"].string == maximum }
         try await TCK.check("SYS-016", .GET, "/containers/json", apiVersion: minimum) { $0.json.raw is [Any] }
         try await TCK.check("SYS-017", .GET, "/containers/json", apiVersion: maximum) { $0.json.raw is [Any] }

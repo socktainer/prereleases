@@ -12,7 +12,7 @@
 </p>
 
 > [!NOTE]
-> `socktainer` maintains to be compatible with [Docker Engine API v1.51](https://github.com/moby/moby/blob/v28.5.2/api/swagger.yaml).
+> `socktainer` maintains to be compatible with [Docker Engine API v1.57](https://github.com/moby/moby/blob/docker-v29.10.2/api/swagger.yaml).
 >
 > Progress is tracked in [#14](https://github.com/socktainer/socktainer/issues/14) and [#90](https://github.com/socktainer/socktainer/issues/90).
 
