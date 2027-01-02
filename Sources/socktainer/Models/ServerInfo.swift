@@ -9,6 +9,8 @@ import Vapor
 //       - Init binary + commit
 //       - Default network address pool
 struct SystemInfo: Content {
+    /// Unique identifier of the daemon (see `DaemonID`).
+    var ID: String
     var Containers: Int
     var ContainersRunning: Int
     /// NOTE: Apple container doesn't support pausing containers

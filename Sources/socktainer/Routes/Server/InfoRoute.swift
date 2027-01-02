@@ -66,6 +66,7 @@ struct InfoRoute: RouteCollection {
             let health = try await systemHealthProvider()
 
             let info = SystemInfo(
+                ID: DaemonID.load(in: req.application.stateDirectory),
                 Containers: allContainers.count,
                 ContainersRunning: allContainers.filter { $0.status == RuntimeStatus.running }.count,
                 // Apple container doesn't support pausing containers

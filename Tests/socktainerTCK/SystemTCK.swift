@@ -43,7 +43,7 @@ struct SystemTCK {
             $0["Containers"].int != nil && $0["Images"].int != nil && $0["NCPU"].int != nil
                 && $0["MemTotal"].int != nil && $0["OSType"].string == "linux" && $0["ServerVersion"].string != nil
         }
-        try await TCK.check("SYS-010", .GET, "/info", knownIssue: "#618 /info has no daemon ID") { $0["ID"].string != nil }
+        try await TCK.check("SYS-010", .GET, "/info") { $0["ID"].string != nil }
     }
 
     @Test func diskUsage() async throws {
