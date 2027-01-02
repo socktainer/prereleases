@@ -289,6 +289,15 @@ struct ParametersTCK {
             }
             let plain = "FROM \(TCK.image)\n"
             _ = try await build("PRM-100", ["extrahosts": "tck.test:10.11.12.13"], plain + "RUN grep -q '10.11.12.13.*tck.test' /etc/hosts\n")
+            // Docker 29.10 answers "unable to lease content" to a build that pulls its base image
+            // while other requests use it, as the suites running beside this one do. Wait for a
+            // quiet moment with an unrecorded build before the check.
+            let warmUp = try await TCK.tar(["Dockerfile": plain])
+            _ = try await TCK.eventually(seconds: 60) {
+                let reply = try await TCK.request(
+                    .POST, "/build", query: ["t": tag, "pull": "true"], body: warmUp, contentType: "application/x-tar")
+                return !reply.text.contains("errorDetail")
+            }
             _ = try await build("PRM-101", ["networkmode": "default", "pull": "true"], plain + "RUN echo \(tag)\n")
             _ = try await build("PRM-102", ["platform": "linux/arm64"], plain)
             try await TCK.check("PRM-103", .GET, "/images/{name}/json", tag) { $0["Architecture"].string == "arm64" }
