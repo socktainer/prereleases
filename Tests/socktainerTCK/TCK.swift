@@ -11,6 +11,7 @@ import Vapor
 /// - `DOCKER_HOST`     `unix://` socket to test, default `$HOME/.socktainer/container.sock`
 /// - `TCK_TARGET`      name of the result file, default `socktainer`
 /// - `TCK_IMAGE`       image with a shell used by the checks, default `alpine:latest`
+/// - `TCK_API_VERSION` API version the checks ask for, default the catalog's (1.51)
 /// - `TCK_OUT`         result directory, default `<repo>/.build/tck`
 /// - `TCK_PARTIAL`     set for a filtered run: it is not added to the history
 enum TCK {
@@ -24,6 +25,10 @@ enum TCK {
     }()
     static let repoRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     static let outDir = env["TCK_OUT"].map { URL(fileURLWithPath: $0) } ?? repoRoot.appendingPathComponent(".build/tck")
+    /// The API version every check asks for, as a client pinned to it would (`/v1.51/…`): the
+    /// catalog's, unless `TCK_API_VERSION` says otherwise. A newer reference engine then answers
+    /// in that version's shape too, so the comparison is between like and like.
+    static let apiVersion = env["TCK_API_VERSION"] ?? CatalogTCK.apiVersion
     static let dockerCLI: String? = (env["PATH"] ?? "").split(separator: ":").map { "\($0)/docker" }
         .first { FileManager.default.isExecutableFile(atPath: $0) }
 
@@ -154,7 +159,8 @@ enum TCK {
     /// (`$0["Id"].string != nil`, `$0.text.contains(…)`).
     ///
     /// - `streamSeconds`: for a reply that is an endless stream: read it that long (see `stream`).
-    /// - `apiVersion`: prefixes the path with `/v<version>`, as Docker clients do.
+    /// - `apiVersion`: the version the path is prefixed with (`/v<version>`), when it is not to
+    ///   be `TCK.apiVersion`.
     /// - `knownIssue`: a reference (`"#123"`) for a check known to fail: it is recorded as `xfail`
     ///   without failing the run, and flagged when it starts passing.
     /// - `socktainerOnly`: the expectation is socktainer's own behaviour (a stub status…), so the
@@ -169,7 +175,7 @@ enum TCK {
         knownIssue: String? = nil, socktainerOnly: Bool = false, sourceLocation: SourceLocation = #_sourceLocation,
         verify: (Reply) throws -> Bool = { _ in true }
     ) async throws -> Reply {
-        var path = (apiVersion.map { "/v\($0)" } ?? "") + pattern
+        var path = "/v\(apiVersion ?? TCK.apiVersion)" + pattern
         for arg in args {
             guard let placeholder = path.range(of: #"\{[^}]+\}"#, options: .regularExpression) else { break }
             path.replaceSubrange(placeholder, with: arg)
@@ -284,7 +290,8 @@ enum TCK {
 
     static func docker(_ args: [String], stdin: Data? = nil) async throws -> ProcessResult {
         guard let dockerCLI else { throw Failure("docker CLI not found in PATH") }
-        return try await run(dockerCLI, args, stdin: stdin, environment: ["DOCKER_HOST": "unix://\(socket)"])
+        return try await run(
+            dockerCLI, args, stdin: stdin, environment: ["DOCKER_HOST": "unix://\(socket)", "DOCKER_API_VERSION": apiVersion])
     }
 
     /// Runs a command to completion without blocking a thread. Its streams go through files, so
@@ -437,25 +444,41 @@ struct JSON: @unchecked Sendable {
 
     /// The body's structure without its values: sorted `path:type` entries. Two engines answer
     /// alike when these match, whatever the ids, names and dates of the run.
+    ///
+    /// Three things are left out of the comparison, because they say nothing about the engine:
+    /// - the keys of a map of data (labels, annotations, network names, port numbers…), which
+    ///   depend on what happens to be on the machine: they fold into `*`;
+    /// - which of `null`, `[]` and `{}` stands for "nothing": all three are `empty`. A key that
+    ///   is absent altogether still differs from one that is there and empty;
+    /// - ids and the names this run gave its resources.
     var shape: [String] {
         var paths = Set<String>()
-        func walk(_ value: Any?, _ path: String) {
+        func walk(_ value: Any?, _ path: String, dataKeys: Bool) {
             switch value {
             case let object as [String: Any]:
-                if object.isEmpty { paths.insert("\(path):object") }
-                for (key, child) in object { walk(child, "\(path).\(JSON.generic(key))") }
+                if object.isEmpty { paths.insert("\(path):empty") }
+                for (key, child) in object {
+                    walk(child, "\(path).\(dataKeys ? "*" : JSON.generic(key))", dataKeys: JSON.dataMaps.contains(key))
+                }
             case let list as [Any]:
-                if list.isEmpty { paths.insert("\(path):array") }
-                for child in list { walk(child, "\(path)[]") }
+                if list.isEmpty { paths.insert("\(path):empty") }
+                for child in list { walk(child, "\(path)[]", dataKeys: false) }
             case is String: paths.insert("\(path):string")
             case let number as NSNumber:
                 paths.insert("\(path):\(CFGetTypeID(number) == CFBooleanGetTypeID() ? "bool" : "number")")
-            default: paths.insert("\(path):null")
+            default: paths.insert("\(path):empty")
             }
         }
-        if raw != nil { walk(raw, "") }
+        if raw != nil { walk(raw, "", dataKeys: false) }
         return paths.sorted()
     }
+
+    /// The objects whose keys are data, not schema: what is under them is compared, not how
+    /// the entries are named.
+    private static let dataMaps: Set<String> = [
+        "Labels", "Annotations", "annotations", "Attributes", "Options", "DriverOpts", "ExposedPorts", "Networks", "EndpointsConfig",
+        "Containers", "Ports", "PortBindings", "IndexConfigs", "Subnets",
+    ]
 
     /// Keys that are data rather than schema (a container id, a resource named by the run)
     /// would make every shape unique: fold them.

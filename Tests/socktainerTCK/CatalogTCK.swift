@@ -28,10 +28,13 @@ import Testing
         matches(#"\.(GET|POST|PUT|DELETE|HEAD),\s*pattern:\s*"([^"]+)""#, in: sources(under: "Sources/socktainer/Routes"))
             .map { "\($0[0]) \($0[1].replacingOccurrences(of: ":.*}", with: "}"))" })
 
-    static let endpoints: [JSON] = {
+    static let document: JSON = {
         let data = (try? Data(contentsOf: TCK.repoRoot.appendingPathComponent("tck/docker-api.json"))) ?? Data()
-        return JSON(try? JSONSerialization.jsonObject(with: data))["endpoints"].array
+        return JSON(try? JSONSerialization.jsonObject(with: data))
     }()
+    static let endpoints: [JSON] = document["endpoints"].array
+    /// The Docker Engine API version the catalog, and so the TCK, is written against.
+    static let apiVersion = document["apiVersion"].string ?? "1.51"
     static func key(_ endpoint: JSON) -> String { "\(endpoint["method"].string ?? "") \(endpoint["path"].string ?? "")" }
     static let catalog = Set(endpoints.map(key))
     /// The query parameters and filter keys the API documents for each endpoint.

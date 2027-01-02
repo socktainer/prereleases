@@ -516,7 +516,7 @@ and plugin endpoints are left out):
 | **Conformance** | endpoints whose checks all pass |
 | **Implemented** | endpoints socktainer registers a route for |
 | **Covered** | endpoints with at least one check |
-| **Parity** | checks answered like the reference engine: same verdict, status code and JSON shape |
+| **Parity** | checks answered like the reference engine: same verdict, status code and JSON shape. The shape is the reply's keys and value types, at the same API version on both engines; the names of labels, networks and other data, and which of `null`, `[]` and `{}` stands for "nothing", are not compared |
 | **Filters**, **Parameters**, **Status codes** | of the filter keys, query parameters and status codes the API documents for these endpoints: how many *work* (a passing check exercises them), how many are *known gaps* (tested, the engine answers something else) and how many are *untested* |
 
 plus the state of each endpoint on both engines, the fields missing or extra compared with the
@@ -528,6 +528,7 @@ reference, the known issues, and the progress of these figures over the runs.
 | `TCK_IMAGE` | image with a shell used by the checks (default `alpine:latest`) |
 | `TCK_FILTER` | run a subset, e.g. `make tck TCK_FILTER=ContainersTCK` (left out of the progress history) |
 | `TCK_ARGS` | passed to `swift test`, e.g. `--xunit-output tck.xml` |
+| `TCK_API_VERSION` | API version the checks ask for (default: the catalog's, 1.51), so a newer reference engine answers in the same version's shape |
 | `TCK_OUT` | result directory (default `.build/tck`) |
 
 Everything the TCK creates is named `tck-…` and labelled `tck=1`; it removes it, and prunes
