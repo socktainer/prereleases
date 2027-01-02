@@ -53,7 +53,9 @@ extension ImageListRoute {
             digest: descriptor.digest,
             size: descriptor.size,
             urls: descriptor.urls,
-            annotations: descriptor.annotations,
+            // An image's own descriptor is reported without the names the store and the builder
+            // annotate it with, as Docker reports an image it built; a manifest's keeps its own.
+            annotations: parentDigest == nil ? ImageListFilter.withoutStoreNames(descriptor.annotations) : descriptor.annotations,
             data: extras?.data,
             platform: platform,
             artifactType: extras?.artifactType

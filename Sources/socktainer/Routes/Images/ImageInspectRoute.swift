@@ -49,7 +49,9 @@ extension ImageInspectRoute {
             digest: descriptor.digest,
             size: descriptor.size,
             urls: descriptor.urls,
-            annotations: descriptor.annotations,
+            // An image's own descriptor is reported without the names the store and the builder
+            // annotate it with, as Docker reports an image it built; a manifest's keeps its own.
+            annotations: parentDigest == nil ? ImageListFilter.withoutStoreNames(descriptor.annotations) : descriptor.annotations,
             data: extras?.data,
             platform: platform,
             artifactType: extras?.artifactType
@@ -312,18 +314,14 @@ extension ImageInspectRoute {
                     Os: selectedVariant.config.os,
                     OsVersion: selectedVariant.config.osVersion,
                     Size: selectedVariant.size,
-                    GraphDriver: selectedDescriptor.map {
-                        AppleContainerImageStoreResolver.graphDriver(
-                            appSupportURL: appleContainerAppSupportUrl,
-                            descriptor: $0
-                        )
-                    } ?? nil,
+                    // None, as with Docker's containerd image store: the driver data was Apple
+                    // Container's own snapshot paths, which no Docker client can use.
+                    GraphDriver: nil,
                     RootFS: rootFS,
-                    // Docker's schema allows Metadata.LastTagTime, but Apple's image
-                    // reference store only persists `reference -> descriptor` in state.json.
-                    // There is no authoritative per-tag timestamp to surface here, so
-                    // we emit `Metadata.LastTagTime` as null instead of inventing a value.
-                    Metadata: .init(LastTagTime: nil)
+                    // Apple's image reference store only persists `reference -> descriptor`: there
+                    // is no per-tag time, which `ImageMetadata` sends as Docker's zero time.
+                    Metadata: .init(LastTagTime: nil),
+                    Identity: await PulledImages.shared.identity(of: image.digest)
                 )
 
                 return summary

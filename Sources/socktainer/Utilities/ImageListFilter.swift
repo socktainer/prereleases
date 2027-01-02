@@ -35,6 +35,18 @@ enum ImageListFilter {
         }
     }
 
+    /// Annotations that only record how a store or a builder named and dated an image. Docker
+    /// does not report them on an image's descriptor; nil when nothing else is left.
+    static let storeNameAnnotations: Set<String> = [
+        "com.apple.containerization.image.name", "io.containerd.image.name", "org.opencontainers.image.ref.name",
+        "org.opencontainers.image.created",
+    ]
+
+    static func withoutStoreNames(_ annotations: [String: String]?) -> [String: String]? {
+        let kept = annotations?.filter { !storeNameAnnotations.contains($0.key) }
+        return kept?.isEmpty == false ? kept : nil
+    }
+
     /// `RepoDigests` for a store reference: the repository, in familiar form, at the image's
     /// digest (`alpine@sha256:…`). None for an image without a name.
     static func repoDigests(for reference: String, digest: String) -> [String] {

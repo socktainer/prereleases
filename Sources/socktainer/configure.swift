@@ -61,6 +61,7 @@ func configure(_ app: Application, dnsUpstreamCLI: String? = nil, dnsPortCLI: In
         storageDirectory: stateDirectory, enforcesPolicies: app.enforcesRestartPolicies)
     await PreStartInjectionStore.shared.configure(storageDirectory: stateDirectory, logger: app.logger)
     ExtraHostsFile.configure(stateDirectory: stateDirectory)
+    await PulledImages.shared.configure(storageDirectory: stateDirectory)
     let imageClient = ClientImageService(containerSystemConfig: systemConfig)
     let healthCheckClient = ClientHealthCheckService()
     let networkClient = ClientNetworkService()

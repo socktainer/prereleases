@@ -394,6 +394,7 @@ struct ClientImageService: ClientImageProtocol {
                         }
                     )
                     logger.info("Successfully pulled image \(reference) for platform \(platform.description)")
+                    await PulledImages.shared.record(digest: image.digest, reference: reference)
                     continuation.yield(.message("Image digest: \(image.digest)"))
                     continuation.yield(.message(ClientImageService.pulledStatusMessage(for: reference)))
                     continuation.finish()
@@ -414,6 +415,7 @@ struct ClientImageService: ClientImageProtocol {
                             )
                             try await fallbackImage.unpack(platform: amd64, progressUpdate: nil)
                             logger.info("Successfully pulled \(reference) for amd64 (Rosetta)")
+                            await PulledImages.shared.record(digest: fallbackImage.digest, reference: reference)
                             continuation.yield(.message("Image digest: \(fallbackImage.digest)"))
                             continuation.yield(.message(ClientImageService.pulledStatusMessage(for: reference)))
                             continuation.finish()
