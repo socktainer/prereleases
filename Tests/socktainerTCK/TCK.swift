@@ -29,8 +29,26 @@ enum TCK {
     /// catalog's, unless `TCK_API_VERSION` says otherwise. The engine's own maximum when that
     /// is lower (see `Setup.apiVersion`), since an engine refuses a version it does not have.
     static let wantedApiVersion = env["TCK_API_VERSION"] ?? CatalogTCK.apiVersion
-    static let dockerCLI: String? = (env["PATH"] ?? "").split(separator: ":").map { "\($0)/docker" }
-        .first { FileManager.default.isExecutableFile(atPath: $0) }
+    static let dockerCLI: String? = inPath("docker")
+    /// Compose as a standalone `docker-compose`, for a machine where the docker CLI does not
+    /// find it as a plugin (Homebrew installs the plugin where the CLI does not look).
+    static let composeStandalone: String? = inPath("docker-compose")
+    /// Whether `docker compose` works as a plugin.
+    static let composePlugin: Bool = {
+        guard let dockerCLI else { return false }
+        let probe = Process()
+        probe.executableURL = URL(fileURLWithPath: dockerCLI)
+        probe.arguments = ["compose", "version"]
+        probe.standardOutput = FileHandle.nullDevice
+        probe.standardError = FileHandle.nullDevice
+        guard (try? probe.run()) != nil else { return false }
+        probe.waitUntilExit()
+        return probe.terminationStatus == 0
+    }()
+
+    private static func inPath(_ tool: String) -> String? {
+        (env["PATH"] ?? "").split(separator: ":").map { "\($0)/\(tool)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
 
     /// A unique name for a resource a test creates; the `tck-` prefix is what the sweep removes.
     static func name() -> String { "tck-" + UUID().uuidString.prefix(8).lowercased() }
@@ -311,8 +329,11 @@ enum TCK {
     static func docker(_ args: [String], stdin: Data? = nil) async throws -> ProcessResult {
         guard let dockerCLI else { throw Failure("docker CLI not found in PATH") }
         let apiVersion = try await setup.value.apiVersion
-        return try await run(
-            dockerCLI, args, stdin: stdin, environment: ["DOCKER_HOST": "unix://\(socket)", "DOCKER_API_VERSION": apiVersion])
+        let environment = ["DOCKER_HOST": "unix://\(socket)", "DOCKER_API_VERSION": apiVersion]
+        if args.first == "compose", !composePlugin, let composeStandalone {
+            return try await run(composeStandalone, Array(args.dropFirst()), stdin: stdin, environment: environment)
+        }
+        return try await run(dockerCLI, args, stdin: stdin, environment: environment)
     }
 
     /// Runs a command to completion without blocking a thread. Its streams go through files, so

@@ -5,19 +5,7 @@ import Testing
 @Suite(.enabled(if: TCK.enabled && TCK.dockerCLI != nil), .serialized, .timeLimit(.minutes(10)))
 struct ScenariosTCK {
     static let networked = CLITCK.runEndpoints + ["POST /networks/create", "DELETE /networks/{id}"]
-    static let hasCompose: Bool = {
-        guard let docker = TCK.dockerCLI else { return false }
-        let probe = Process()
-        probe.executableURL = URL(fileURLWithPath: docker)
-        probe.arguments = ["compose", "version"]
-        probe.standardOutput = FileHandle.nullDevice
-        probe.standardError = FileHandle.nullDevice
-        return (try? probe.run()) != nil
-            && {
-                probe.waitUntilExit()
-                return probe.terminationStatus == 0
-            }()
-    }()
+    static let hasCompose = TCK.composePlugin || TCK.composeStandalone != nil
 
     /// On a user-defined network, a container reaches another one by its name and by an alias.
     @Test func containersResolveEachOtherByName() async throws {
@@ -41,7 +29,8 @@ struct ScenariosTCK {
         let directory = TCK.outDir.appendingPathComponent(project)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let server = String(decoding: try JSONSerialization.data(withJSONObject: RunOptionsTCK.httpServer), as: UTF8.self)
+        let server = String(decoding: try JSONSerialization.data(withJSONObject: RunOptionsTCK.httpServer, options: [.withoutEscapingSlashes]), as: UTF8.self)
+            .replacingOccurrences(of: "$", with: "$$")  // Compose would interpolate a lone $
         let compose = """
             services:
               web:
