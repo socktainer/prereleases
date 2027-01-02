@@ -44,7 +44,7 @@ struct RunOptionsTCK {
         ])
         let format = "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.Config.StopSignal}} {{.Config.WorkingDir}} {{.Config.User}} {{index .Config.Labels \"tck-option\"}}"
         try await TCK.cli(
-            "RUN-020", covers: Self.create, ["inspect", "-f", format, name], knownIssue: "#630 inspect has no HostConfig.Memory and NanoCpus"
+            "RUN-020", covers: Self.create, ["inspect", "-f", format, name]
         ) { out, _ in
             out == "268435456 2000000000 SIGKILL /tmp nobody set\n"
         }

@@ -86,6 +86,18 @@ extension ContainerInspectRoute {
         }
     }
 
+    /// `HostConfig.Memory`: what the container's VM is given, in bytes. Docker reports the
+    /// limit asked for and 0 for none; here every container has one, the default when none
+    /// was asked for.
+    static func hostConfigMemory(_ resources: ContainerConfiguration.Resources) -> Int {
+        Int(clamping: resources.memoryInBytes)
+    }
+
+    /// `HostConfig.NanoCpus`: the container's whole vCPUs, in billionths of a CPU.
+    static func hostConfigNanoCpus(_ resources: ContainerConfiguration.Resources) -> Int {
+        resources.cpus * 1_000_000_000
+    }
+
     static func handler(client: ClientContainerProtocol) -> @Sendable (Request) async throws -> RESTContainerInspect {
         { req in
             guard let id = req.parameters.get("id") else {
@@ -207,8 +219,12 @@ extension ContainerInspectRoute {
                 restartPolicy: restartPolicy,
                 portBindings: Self.hostConfigPortBindings(labels: container.configuration.labels, published: publishedPorts),
                 autoRemove: autoRemove,
-                ulimits: Self.hostConfigUlimits(from: container.configuration.initProcess.rlimits)
+                ulimits: Self.hostConfigUlimits(from: container.configuration.initProcess.rlimits),
+                memory: Self.hostConfigMemory(container.configuration.resources),
+                nanoCpus: Self.hostConfigNanoCpus(container.configuration.resources)
             )
+            // `size=true` only: it asks Apple Container for the container's disk usage.
+            let size = MobyBool.queryValue(req.query["size"] as String?) ? await ContainerDiskSize.of(container.id) : nil
 
             // Enhanced network settings with proper port mapping
             let networkEndpoints = Self.networkEndpoints(for: container, dnsDomain: req.application.dnsDomain)
@@ -277,8 +293,8 @@ extension ContainerInspectRoute {
                 ExecIDs: execIDs.isEmpty ? nil : execIDs,
                 HostConfig: hostConfig,
                 GraphDriver: ContainerDriverData(Name: "", Data: [:]),
-                SizeRw: nil,
-                SizeRootFs: nil,
+                SizeRw: size,
+                SizeRootFs: size,
                 Mounts: mounts,
                 Config: containerConfig,
                 NetworkSettings: networkSettings

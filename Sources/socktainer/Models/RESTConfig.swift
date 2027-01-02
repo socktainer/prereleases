@@ -122,7 +122,9 @@ struct HostConfig: Content {
         restartPolicy: RestartPolicy? = nil,
         portBindings: [String: [PortBinding]]? = nil,
         autoRemove: Bool? = nil,
-        ulimits: [Ulimit]? = nil
+        ulimits: [Ulimit]? = nil,
+        memory: Int? = nil,
+        nanoCpus: Int? = nil
     ) {
         self.Binds = nil
         self.BlkioWeight = nil
@@ -132,7 +134,7 @@ struct HostConfig: Content {
         self.BlkioDeviceReadIOps = nil
         self.BlkioDeviceWriteIOps = nil
         self.MemorySwappiness = nil
-        self.NanoCpus = nil
+        self.NanoCpus = nanoCpus
         self.CapAdd = nil
         self.CapDrop = nil
         self.ContainerIDFile = nil
@@ -157,7 +159,7 @@ struct HostConfig: Content {
         self.Links = nil
         self.LogConfig = nil
         self.LxcConf = nil
-        self.Memory = nil
+        self.Memory = memory
         self.MemorySwap = nil
         self.MemoryReservation = nil
         self.KernelMemory = nil

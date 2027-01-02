@@ -49,8 +49,7 @@ struct ParametersTCK {
                 $0.json.array.count == 2
             }
             try await TCK.check(
-                "PRM-012", .GET, "/containers/json", query: scoped.merging(["size": "true"]) { a, _ in a },
-                knownIssue: "#630 size=true does not add SizeRootFs"
+                "PRM-012", .GET, "/containers/json", query: scoped.merging(["size": "true"]) { a, _ in a }
             ) {
                 $0.json.array.allSatisfy { $0["SizeRootFs"].int != nil }
             }
@@ -58,7 +57,7 @@ struct ParametersTCK {
             try await TCK.check("PRM-013", .GET, "/containers/json", query: ["filters": scoped["filters"]!]) {
                 $0.json.array.count == 1 && $0.json[0]["Id"].string == id
             }
-            try await TCK.check("PRM-014", .GET, "/containers/{id}/json", id, query: ["size": "true"], knownIssue: "#630 size=true does not add SizeRootFs") {
+            try await TCK.check("PRM-014", .GET, "/containers/{id}/json", id, query: ["size": "true"]) {
                 $0["SizeRootFs"].int != nil
             }
             try await TCK.check("PRM-015", .GET, "/containers/{id}/top", id, query: ["ps_args": "-o pid,comm"]) {

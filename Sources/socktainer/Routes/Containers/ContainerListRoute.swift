@@ -30,6 +30,7 @@ extension ContainerListRoute {
             // created containers, including non-running ones", so a positive
             // limit implies the all behavior.
             let showAll = (query.all ?? false) || limit > 0
+            let wantsSize = MobyBool.queryValue(req.query["size"] as String?)
 
             let parsedFilters = try DockerContainerFilterUtility.parseContainerFilters(filtersParam: query.filters, logger: req.logger)
             let containers = try await client.list(showAll: showAll, filters: parsedFilters)
@@ -70,6 +71,8 @@ extension ContainerListRoute {
 
             var summaries: [RESTContainerSummary] = []
             for (container, createdDate) in decorated {
+                // Only with `size=true`: it is a call to Apple Container per container.
+                let size = wantsSize ? await ContainerDiskSize.of(container.id) : nil
                 let ports = container.configuration.publishedPorts.map { port in
                     ContainerPort(
                         IP: port.hostAddress.description,
@@ -164,8 +167,9 @@ extension ContainerListRoute {
                     Command: ([container.configuration.initProcess.executable] + container.configuration.initProcess.arguments).joined(separator: " "),
                     Created: createdTimestamp,
                     Ports: ports,
-                    SizeRw: nil,  // there is no mechanism to retrieve this value from apple container
-                    SizeRootFs: nil,  // there is no mechanism to retrieve this value from apple container
+                    // Both are the container's disk usage, the one figure Apple Container has (as in /system/df).
+                    SizeRw: size,
+                    SizeRootFs: size,
                     Labels: LabelNormalization.restore(container.configuration.labels),
                     State: mobyState,
                     Status: statusStr,
