@@ -45,6 +45,25 @@ struct ImagesTCK {
         _ = try await TCK.request(.DELETE, "/images/\(repo):v1")
     }
 
+    /// API 1.57. The test image may or may not have been pulled with its attestations, so the
+    /// checks accept none; what they hold to is the shape and the refusals.
+    @Test func attestations() async throws {
+        try await TCK.check("IMG-030", .GET, "/images/{name}/attestations", TCK.image, sinceApi: "1.57") {
+            $0.json.array.allSatisfy { $0["PredicateType"].string != nil && $0["Descriptor"]["digest"].string != nil && $0["Statement"].exists == false }
+        }
+        try await TCK.check(
+            "IMG-031", .GET, "/images/{name}/attestations", TCK.image, query: ["statement": "true", "type": "https://slsa.dev/provenance/v1"],
+            sinceApi: "1.57"
+        ) {
+            $0.json.array.allSatisfy { $0["PredicateType"].string == "https://slsa.dev/provenance/v1" && $0["Statement"].exists }
+        }
+        try await TCK.check("IMG-032", .GET, "/images/{name}/attestations", "tck-none:missing", sinceApi: "1.57", expect: 404)
+        try await TCK.check("IMG-033", .GET, "/images/{name}/attestations", TCK.image, query: ["platform": "{not json"], sinceApi: "1.57", expect: 400)
+        try await TCK.check(
+            "IMG-034", .GET, "/images/{name}/attestations", TCK.image, query: ["platform": #"{"os":"linux","architecture":"s390x"}"#], sinceApi: "1.57",
+            expect: 404)
+    }
+
     @Test func search() async throws {
         try await TCK.check("IMG-015", .GET, "/images/search", query: ["term": "alpine", "limit": "3"]) {
             $0.json.array.isEmpty == false && $0.json.array.allSatisfy { $0["name"].string != nil && $0["star_count"].int != nil }
