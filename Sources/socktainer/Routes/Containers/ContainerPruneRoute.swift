@@ -48,7 +48,7 @@ extension ContainerPruneRoute {
                     let snapshot = snapshotByID[containerID]
                     await broadcaster.broadcast(
                         DockerEvent.simpleEvent(
-                            id: containerID,
+                            id: Self.dockerId(of: containerID, in: snapshotByID),
                             type: "container",
                             status: "destroy",
                             image: snapshot?.configuration.image.reference ?? "",
@@ -62,12 +62,22 @@ extension ContainerPruneRoute {
                         attributes: ["reclaimed": String(result.spaceReclaimed)]))
             }
             return RESTContainerPruneResponse(
-                ContainersDeleted: result.deletedContainers,
+                ContainersDeleted: result.deletedContainers.map { Self.dockerId(of: $0, in: snapshotByID) },
                 SpaceReclaimed: result.spaceReclaimed
             )
         } catch {
             req.logger.error("Failed to prune containers: \(error)")
             throw Abort(.internalServerError, reason: "Failed to prune containers: \(error.localizedDescription)")
         }
+    }
+}
+
+extension ContainerPruneRoute {
+    /// The Docker id (the 64-character one `create` returned) of a pruned container, which the
+    /// client reports by its native id, the container's name. Docker lists ids in
+    /// `ContainersDeleted`, and a client matches them against the ids it holds. Falls back to
+    /// the native id for a container that was not in the listing taken before the prune.
+    static func dockerId(of nativeId: String, in snapshots: [String: ContainerSnapshot]) -> String {
+        snapshots[nativeId].map { DockerContainerID.hexId(for: $0) } ?? nativeId
     }
 }
