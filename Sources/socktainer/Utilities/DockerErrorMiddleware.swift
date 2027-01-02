@@ -13,8 +13,9 @@ import Vapor
 /// ("spawn error: 'message'"), so no Lambda can cold-start.
 ///
 /// This middleware is installed outermost (at `.beginning`) and makes every error
-/// response Docker-compatible by ensuring a `message` field is present, preserving
-/// the original `error`/`reason` fields for any existing consumers.
+/// response Docker-compatible: the body is moby's `{"message": …}`. Vapor's `error` and
+/// `reason` fields are not kept beside it: no Docker client reads them, and they made every
+/// error reply differ in shape from dockerd's.
 struct DockerErrorMiddleware: AsyncMiddleware {
     func respond(to request: Request, chainingTo next: AsyncResponder) async throws -> Response {
         do {
@@ -65,7 +66,11 @@ struct DockerErrorMiddleware: AsyncMiddleware {
             return response  // already Docker-compatible
         }
         let message = (json["reason"] as? String) ?? "error"
+        // Vapor's own `error`/`reason` pair is replaced by `message`, not kept beside it:
+        // the body is then the one Docker clients know.
         var merged = json
+        merged["error"] = nil
+        merged["reason"] = nil
         merged["message"] = message
         let newResponse = Response(status: response.status)
         newResponse.headers = response.headers
@@ -84,7 +89,8 @@ struct DockerErrorMiddleware: AsyncMiddleware {
         let response = Response(status: status)
         response.headers = headers
         response.headers.replaceOrAdd(name: .contentType, value: "application/json")
-        let payload: [String: Any] = ["message": message, "error": true, "reason": message]
+        // Exactly moby's error body, `{"message": …}`, and nothing else.
+        let payload: [String: Any] = ["message": message]
         if let data = try? JSONSerialization.data(withJSONObject: payload) {
             response.body = .init(data: data)
         } else {
