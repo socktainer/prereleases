@@ -79,6 +79,9 @@ extension ImageListRoute {
             let containers = try await ContainerClient().list()
             let includeManifests = query.manifests ?? false
             let includeDigests = query.digests ?? false
+            // `shared-size=true`: the layers of each image, to work out what images share.
+            let includeSharedSize = MobyBool.queryValue(req.query["shared-size"] as String?)
+            var layersByImage: [String: [String: Int64]] = [:]
             var imagesSummaries: [RESTImageSummary] = []
             var configLabelsByDigest: [String: [[String: String]]] = [:]
 
@@ -161,6 +164,9 @@ extension ImageListRoute {
                         configLabels.append(config.config?.labels ?? [:])
                     }
                     if !foundUsableManifest, let config, available {
+                        if includeSharedSize, let manifest {
+                            layersByImage[image.digest] = Dictionary(manifest.layers.map { ($0.digest, $0.size) }) { first, _ in first }
+                        }
                         created = Int(AppleContainerTimestampResolver.unixTimestampSeconds(config.created))
                         size = totalSize
                         labels = config.config?.labels ?? [:]
@@ -192,6 +198,12 @@ extension ImageListRoute {
                 configLabelsByDigest[image.digest] = configLabels
             }
 
+            if includeSharedSize {
+                let shared = ImageListFilter.sharedSizes(layersByImage: layersByImage)
+                for index in imagesSummaries.indices {
+                    imagesSummaries[index].SharedSize = shared[imagesSummaries[index].Id] ?? 0
+                }
+            }
             return try ImageListRoute.applyFilters(imagesSummaries, filters: filters) {
                 configLabelsByDigest[$0.Id] ?? []
             }

@@ -22,6 +22,19 @@ enum ImageListFilter {
         reference.isEmpty || reference.hasPrefix("untagged@") ? [] : [familiarize(reference)]
     }
 
+    /// `SharedSize` per image id: the size of those of its layers that another image has too.
+    /// `layersByImage` maps an image id to its layers, digest to size. Several tags of one
+    /// image are one image: a layer is shared only between different ids.
+    static func sharedSizes(layersByImage: [String: [String: Int64]]) -> [String: Int64] {
+        var owners: [String: Int] = [:]
+        for layers in layersByImage.values {
+            for digest in layers.keys { owners[digest, default: 0] += 1 }
+        }
+        return layersByImage.mapValues { layers in
+            layers.reduce(Int64(0)) { total, layer in (owners[layer.key] ?? 0) > 1 ? total + layer.value : total }
+        }
+    }
+
     /// moby matches `reference=<pattern>` with `reference.FamiliarMatch`, which
     /// runs `path.Match(pattern, x)` for exactly two forms of each repo tag: the
     /// familiar string (`alpine:latest`) and the familiar name with no tag or

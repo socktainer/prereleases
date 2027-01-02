@@ -7,7 +7,7 @@ struct RESTImageSummary: Content {
     let RepoDigests: [String]
     let Created: Int
     let Size: Int64
-    let SharedSize: Int64
+    var SharedSize: Int64
     let Labels: [String: String]
     let Containers: Int
     let Manifests: [ImageManifestSummary]?

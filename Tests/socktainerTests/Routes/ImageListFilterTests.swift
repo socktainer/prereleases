@@ -368,6 +368,19 @@ struct ImageListFilterTests {
         #expect(throws: Abort.self) { try ImageListRoute.applyFilters(Self.timeline, filters: ["until": ["not-a-time"]]) }
     }
 
+    // MARK: - shared size (issue #630)
+
+    @Test("SharedSize is the size of the layers another image has too")
+    func sharedSizes() {
+        let shared = ImageListFilter.sharedSizes(layersByImage: [
+            "sha256:base": ["sha256:l1": 100, "sha256:l2": 20],
+            "sha256:child": ["sha256:l1": 100, "sha256:l2": 20, "sha256:l3": 5],
+            "sha256:alone": ["sha256:l9": 7],
+        ])
+        #expect(shared == ["sha256:base": 120, "sha256:child": 120, "sha256:alone": 0])
+        #expect(ImageListFilter.sharedSizes(layersByImage: [:]).isEmpty)
+    }
+
     // MARK: - Helpers
 
     private static func summary(repoTags: [String], labels: [String: String] = [:]) -> RESTImageSummary {

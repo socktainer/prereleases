@@ -240,7 +240,7 @@ struct ParametersTCK {
             trash("/images/\(tag)", query: ["force": "true"])
             let platform = ["platform": Self.arm64]
 
-            try await TCK.check("PRM-090", .GET, "/images/json", query: ["shared-size": "true"], knownIssue: "#630 shared-size=true does not compute SharedSize") {
+            try await TCK.check("PRM-090", .GET, "/images/json", query: ["shared-size": "true"]) {
                 $0.json.array.isEmpty == false && $0.json.array.allSatisfy { ($0["SharedSize"].int ?? -1) >= 0 }
             }
             try await TCK.check("PRM-091", .GET, "/images/json", query: ["manifests": "true"]) {
