@@ -277,8 +277,21 @@ struct ContainerFilterTests {
         #expect(ids("quay.io/team/myrepo:v1") == ["c"])
         #expect(ids("myrepo:v2").isEmpty)
         #expect(ids("tck-none").isEmpty)
-        #expect(ids("sha256:abc").count == 3, "the fixtures share one image id")
         #expect(ids("abc").isEmpty, "too short to be an id prefix")
+    }
+
+    @Test("ancestor matches by image: its id, and every container of that image under another name")
+    func ancestorByImage() throws {
+        let containers = [
+            try makeSnapshot(id: "tagged", image: "docker.io/library/mytag:v1", imageDigest: "sha256:feedbeef01"),
+            try makeSnapshot(id: "original", image: "docker.io/library/alpine:latest", imageDigest: "sha256:feedbeef01"),
+            try makeSnapshot(id: "other", image: "docker.io/library/busybox:latest", imageDigest: "sha256:0badcafe02"),
+        ]
+        let ids = { (value: String) in ClientContainerService.applyFilters(containers, filters: ["ancestor": [value]]).map(\.id) }
+        #expect(ids("mytag:v1") == ["tagged", "original"], "the same image under its other name too, as Docker matches by image")
+        #expect(ids("sha256:feedbeef01") == ["tagged", "original"])
+        #expect(ids("feedbeef") == ["tagged", "original"], "an id prefix of four hex digits or more")
+        #expect(ids("busybox") == ["other"])
     }
 
     @Test("volume matches a container by the name of a volume it mounts, or by a mount point")
@@ -423,6 +436,7 @@ private func makeSnapshot(
     status: RuntimeStatus = .running,
     labels: [String: String] = [:],
     image: String = "alpine:latest",
+    imageDigest: String? = nil,
     networkNames: [String] = [],
     startedDate: Date? = Date(timeIntervalSinceNow: -30)
 ) throws -> ContainerSnapshot {
@@ -433,7 +447,8 @@ private func makeSnapshot(
         reference: image,
         descriptor: Descriptor(
             mediaType: "application/vnd.oci.image.index.v1+json",
-            digest: "sha256:abc", size: 0))
+            // One digest per image name, unless a test says two names are the same image.
+            digest: imageDigest ?? "sha256:" + image.utf8.map { String(format: "%02x", $0) }.joined(), size: 0))
     var config = ContainerConfiguration(id: id, image: img, process: proc)
     config.labels = labels
     let attachments = try networkNames.map { try makeAttachment(network: $0) }

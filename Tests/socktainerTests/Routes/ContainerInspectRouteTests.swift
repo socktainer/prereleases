@@ -122,7 +122,8 @@ struct ContainerInspectRouteNetworkSettingsTests {
                 #expect(res.status == .ok)
                 #expect(try res.content.decode(RESTContainerInspect.self).HostConfig.Ulimits == nil)
                 let body = try #require(JSONSerialization.jsonObject(with: Data(buffer: res.body)) as? [String: Any])
-                #expect((body["HostConfig"] as? [String: Any])?["Ulimits"] == nil)
+                // The key is there, null, as in Docker's reply; never an empty list.
+                #expect((body["HostConfig"] as? [String: Any])?["Ulimits"] is NSNull)
             }
         }
     }
@@ -156,7 +157,7 @@ struct ContainerInspectRouteNetworkSettingsTests {
             try await app.testing().test(.GET, "/v1.51/containers/c1/json") { res async throws in
                 let inspect = try res.content.decode(RESTContainerInspect.self)
                 #expect(inspect.NetworkSettings.Networks?.keys.contains("mynet") == true)
-                #expect(inspect.Config.NetworkDisabled == false)
+                #expect(inspect.Config.NetworkDisabled != true)  // left out unless set, as Docker does
             }
         }
     }
@@ -396,7 +397,7 @@ struct ContainerInspectRouteNetworkSettingsTests {
             try await app.testing().test(.GET, "/v1.51/containers/c1/json") { res async throws in
                 let inspect = try res.content.decode(RESTContainerInspect.self)
                 #expect(inspect.NetworkSettings.Networks?.isEmpty ?? true)
-                #expect(inspect.Config.NetworkDisabled == false)
+                #expect(inspect.Config.NetworkDisabled != true)  // left out unless set, as Docker does
                 #expect(inspect.HostConfig.NetworkMode == "none")
             }
         }
@@ -793,10 +794,11 @@ struct ContainerInspectRoutePortBindingsTests {
         #expect(binding.HostPort == "33000")
     }
 
-    @Test("HostConfig.PortBindings is nil when nothing is published")
-    func portBindingsNilWhenNothingPublished() async throws {
+    @Test("HostConfig.PortBindings is empty when nothing is published")
+    func portBindingsEmptyWhenNothingPublished() async throws {
         let inspect = try await inspect(makeSnapshot(nativeId: "inspect-no-ports-ctr", ports: []))
-        #expect(inspect.HostConfig.PortBindings == nil)
+        // Docker sends `{}`, not a missing key.
+        #expect(inspect.HostConfig.PortBindings?.isEmpty == true)
     }
 
     @Test("One container port published on two host ports reports both bindings instead of crashing")

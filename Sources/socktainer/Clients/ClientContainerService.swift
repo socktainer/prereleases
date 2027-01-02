@@ -368,7 +368,11 @@ struct ClientContainerService: ClientContainerProtocol {
                     }
                 }
             case "ancestor":
-                result = result.filter { container in values.contains { isImage($0, of: container) } }
+                // By name or id, and then, as moby matches an ancestor by image, every
+                // container of the same image under another of its names.
+                let named = referencePool.filter { container in values.contains { isImage($0, of: container) } }
+                let images = Set(named.map { $0.configuration.image.digest })
+                result = result.filter { images.contains($0.configuration.image.digest) }
             case "before":
                 result = result.filter { container in
                     for beforeId in values {

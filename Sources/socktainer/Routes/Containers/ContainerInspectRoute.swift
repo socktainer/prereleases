@@ -98,6 +98,33 @@ extension ContainerInspectRoute {
         resources.cpus * 1_000_000_000
     }
 
+    /// `Config.Entrypoint`, `Config.Cmd` and `Config.Volumes` as the create request (merged
+    /// with the image) had them, from the record the create route keeps. Apple Container only
+    /// knows the resulting process, so without a record the whole command line is the `Cmd`.
+    static func requestedCommand(of container: ContainerSnapshot) -> (entrypoint: [String]?, cmd: [String]?, volumes: [String: EmptyObject]?) {
+        let process = container.configuration.initProcess
+        guard let record = CommitImageConfig.CreateRecord.read(container) else {
+            let commandLine = [process.executable] + process.arguments
+            return (nil, commandLine.isEmpty ? nil : commandLine, nil)
+        }
+        let volumes = Dictionary(record.Volumes.map { ($0, EmptyObject()) }) { first, _ in first }
+        return (record.Entrypoint.isEmpty ? nil : record.Entrypoint, record.Cmd.isEmpty ? nil : record.Cmd, volumes.isEmpty ? nil : volumes)
+    }
+
+    /// `HostConfig.Binds`: the volume and bind mounts, in `source:destination[:ro]` form.
+    static func hostConfigBinds(_ mounts: [Filesystem]) -> [String]? {
+        let binds: [String] = DockerEnvFile.reported(mounts).compactMap { mount in
+            let source: String
+            switch mount.type {
+            case .volume(let name, _, _, _): source = name
+            case .virtiofs: source = mount.source
+            default: return nil
+            }
+            return "\(source):\(mount.destination)" + (mount.options.readonly ? ":ro" : "")
+        }
+        return binds.isEmpty ? nil : binds
+    }
+
     static func handler(client: ClientContainerProtocol) -> @Sendable (Request) async throws -> RESTContainerInspect {
         { req in
             guard let id = req.parameters.get("id") else {
@@ -142,9 +169,10 @@ extension ContainerInspectRoute {
                 await RestartPolicyManager.effectivePolicy(hexId: DockerContainerID.hexId(for: container), labels: container.configuration.labels)
                 ?? RestartPolicy(Name: "no", MaximumRetryCount: nil)
 
+            let command = Self.requestedCommand(of: container)
             let containerConfig: ContainerConfig = ContainerConfig(
                 Hostname: container.id,  // Use container ID as hostname since hostName property doesn't exist
-                Domainname: container.configuration.dns?.domain,
+                Domainname: container.configuration.dns?.domain ?? "",
                 User: getUserString(from: container.configuration.initProcess.user),
                 AttachStdin: false,  // no mechanism to derive this value
                 AttachStdout: true,  // no mechanism to derive this value
@@ -154,14 +182,14 @@ extension ContainerInspectRoute {
                 OpenStdin: false,  // no mechanism to derive this value
                 StdinOnce: false,  // no mechanism to derive this value
                 Env: container.configuration.initProcess.environment.isEmpty ? nil : container.configuration.initProcess.environment,
-                Cmd: container.configuration.initProcess.arguments.isEmpty ? nil : container.configuration.initProcess.arguments,
+                Cmd: command.cmd,
                 Healthcheck: healthcheckConfig,
-                ArgsEscaped: false,  // no mechanism to derive this value
+                ArgsEscaped: nil,
                 Image: container.configuration.image.reference,
-                Volumes: nil,  // Could be derived from mounts if needed
+                Volumes: command.volumes,
                 WorkingDir: container.configuration.initProcess.workingDirectory.isEmpty ? nil : container.configuration.initProcess.workingDirectory,
-                Entrypoint: [container.configuration.initProcess.executable],
-                NetworkDisabled: false,  // moby's own setting, not `--network none`
+                Entrypoint: command.entrypoint,
+                NetworkDisabled: nil,  // moby's own setting, not `--network none`
                 MacAddress: nil,  // no mechanism to derive this value
                 OnBuild: nil,  // no mechanism to derive this value
                 Labels: {
@@ -200,7 +228,7 @@ extension ContainerInspectRoute {
                     name: mountName,
                     source: mount.source,
                     destination: mount.destination,
-                    driver: nil,  // we do not take into account any storage driver at this time
+                    driver: mountName == nil ? nil : "local",  // a named volume's driver, as the list reports it
                     mode: mode,
                     rw: !isReadonly,
                     propagation: ""
@@ -215,14 +243,22 @@ extension ContainerInspectRoute {
             // does not carry it. Docker reports false for a container created without it.
             let autoRemove = await PreStartInjectionStore.shared.createOptions(containerId: container.id).autoRemove
             let hostConfig = HostConfig(
-                networkMode: container.hasNoNetwork ? NetworkClient.noNetworkName : nil,
+                networkMode: container.networkMode,
                 restartPolicy: restartPolicy,
                 portBindings: Self.hostConfigPortBindings(labels: container.configuration.labels, published: publishedPorts),
                 autoRemove: autoRemove,
                 ulimits: Self.hostConfigUlimits(from: container.configuration.initProcess.rlimits),
                 memory: Self.hostConfigMemory(container.configuration.resources),
                 nanoCpus: Self.hostConfigNanoCpus(container.configuration.resources),
-                annotations: ContainerCreateRoute.annotations(from: container.configuration.labels)
+                annotations: ContainerCreateRoute.annotations(from: container.configuration.labels),
+                binds: Self.hostConfigBinds(container.configuration.mounts),
+                // Never disabled. dockerd on cgroup v2 reports false for a container that has
+                // not run yet and null once it has (the kernel has no such switch there).
+                oomKillDisable: container.hasNeverStarted ? false : nil,
+                readonlyRootfs: container.configuration.readOnly,
+                // What the runtime applies to every container, which is the OCI default set.
+                maskedPaths: LinuxContainer.defaultMaskedPaths(),
+                readonlyPaths: LinuxContainer.defaultReadonlyPaths()
             )
             // `size=true` only: it asks Apple Container for the container's disk usage.
             let size = MobyBool.queryValue(req.query["size"] as String?) ? await ContainerDiskSize.of(container.id) : nil
@@ -281,19 +317,21 @@ extension ContainerInspectRoute {
                 ResolvConfPath: "/etc/resolv.conf",
                 HostnamePath: "/etc/hostname",
                 HostsPath: "/etc/hosts",
-                LogPath: nil,  // Apple containers don't have a log path
+                LogPath: "",  // the log is Apple Container's, not a path a Docker client can read
                 Name: "/" + container.id,
                 RestartCount: await ContainerRestartState.shared.count(id: container.id),
                 Driver: "",
                 Platform: "linux",
-                ImageManifestDescriptor: nil,
+                ImageManifestDescriptor: ContainerListRoute.imageManifestDescriptor(
+                    of: container, annotations: await ImageManifestAnnotations.shared.annotations(of: container)),
                 MountLabel: "",
                 ProcessLabel: "",
                 AppArmorProfile: "",
-                // Left out when there is none, as before.
-                ExecIDs: execIDs.isEmpty ? nil : execIDs,
+                // Always there, empty when there is none, as in moby's reply.
+                ExecIDs: execIDs,
                 HostConfig: hostConfig,
-                GraphDriver: ContainerDriverData(Name: "", Data: [:]),
+                GraphDriver: nil,
+                Storage: .appleContainer,
                 SizeRw: size,
                 SizeRootFs: size,
                 Mounts: mounts,

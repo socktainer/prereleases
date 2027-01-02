@@ -127,9 +127,14 @@ struct HostConfig: Content {
         ulimits: [Ulimit]? = nil,
         memory: Int? = nil,
         nanoCpus: Int? = nil,
-        annotations: [String: String]? = nil
+        annotations: [String: String]? = nil,
+        binds: [String]? = nil,
+        oomKillDisable: Bool? = nil,
+        readonlyRootfs: Bool? = nil,
+        maskedPaths: [String]? = nil,
+        readonlyPaths: [String]? = nil
     ) {
-        self.Binds = nil
+        self.Binds = binds
         self.BlkioWeight = nil
         self.BlkioWeightDevice = nil
         self.BlkioDeviceReadBps = nil
@@ -167,14 +172,14 @@ struct HostConfig: Content {
         self.MemoryReservation = nil
         self.KernelMemory = nil
         self.NetworkMode = networkMode
-        self.OomKillDisable = nil
+        self.OomKillDisable = oomKillDisable
         self.Init = nil
         self.AutoRemove = autoRemove
         self.OomScoreAdj = nil
         self.PortBindings = portBindings
         self.Privileged = nil
         self.PublishAllPorts = nil
-        self.ReadonlyRootfs = nil
+        self.ReadonlyRootfs = readonlyRootfs
         self.RestartPolicy = restartPolicy
         self.Ulimits = ulimits
         self.CpuCount = nil
@@ -186,8 +191,8 @@ struct HostConfig: Content {
         self.PidMode = nil
         self.Isolation = nil
         self.SecurityOpt = nil
-        self.MaskedPaths = nil
-        self.ReadonlyPaths = nil
+        self.MaskedPaths = maskedPaths
+        self.ReadonlyPaths = readonlyPaths
         self.StorageOpt = nil
         self.CgroupParent = nil
         self.VolumeDriver = nil
@@ -201,6 +206,85 @@ struct HostConfig: Content {
         self.ConsoleSize = nil
         self.CgroupnsMode = nil
         self.Annotations = annotations
+    }
+
+    /// moby's `HostConfig` as an inspect sends it: every key, always, with the zero value
+    /// (`null`, `""`, `0`, `false`) for what is not set or does not exist here. A client then
+    /// finds each key it reads, as `docker inspect -f '{{.HostConfig.…}}'` requires.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(Binds, forKey: .Binds)
+        try c.encode(ContainerIDFile ?? "", forKey: .ContainerIDFile)
+        try c.encode(LogConfig ?? socktainer.LogConfig(Type: "local", Config: [:]), forKey: .LogConfig)
+        try c.encode(NetworkMode ?? "default", forKey: .NetworkMode)
+        try c.encode(PortBindings ?? [:], forKey: .PortBindings)
+        let policy = RestartPolicy ?? socktainer.RestartPolicy(Name: "no", MaximumRetryCount: nil)
+        try c.encode(socktainer.RestartPolicy(Name: policy.Name, MaximumRetryCount: policy.MaximumRetryCount ?? 0), forKey: .RestartPolicy)
+        try c.encode(AutoRemove ?? false, forKey: .AutoRemove)
+        try c.encode(VolumeDriver ?? "", forKey: .VolumeDriver)
+        try c.encode(VolumesFrom, forKey: .VolumesFrom)
+        try c.encode(ConsoleSize ?? [0, 0], forKey: .ConsoleSize)
+        try c.encodeIfPresent(Annotations, forKey: .Annotations)
+        try c.encode(CapAdd, forKey: .CapAdd)
+        try c.encode(CapDrop, forKey: .CapDrop)
+        // Each container is a VM of its own: nothing is shared with a host namespace.
+        try c.encode(CgroupnsMode ?? "private", forKey: .CgroupnsMode)
+        try c.encode(Dns, forKey: .Dns)
+        try c.encode(DnsOptions, forKey: .DnsOptions)
+        try c.encode(DnsSearch, forKey: .DnsSearch)
+        try c.encode(ExtraHosts, forKey: .ExtraHosts)
+        try c.encode(GroupAdd, forKey: .GroupAdd)
+        try c.encode(IpcMode ?? "private", forKey: .IpcMode)
+        try c.encode(Cgroup ?? "", forKey: .Cgroup)
+        try c.encode(Links, forKey: .Links)
+        try c.encode(OomScoreAdj ?? 0, forKey: .OomScoreAdj)
+        try c.encode(PidMode ?? "", forKey: .PidMode)
+        try c.encode(Privileged ?? false, forKey: .Privileged)
+        try c.encode(PublishAllPorts ?? false, forKey: .PublishAllPorts)
+        try c.encode(ReadonlyRootfs ?? false, forKey: .ReadonlyRootfs)
+        try c.encode(SecurityOpt, forKey: .SecurityOpt)
+        try c.encode(UTSMode ?? "", forKey: .UTSMode)
+        try c.encode(UsernsMode ?? "", forKey: .UsernsMode)
+        try c.encode(ShmSize ?? 0, forKey: .ShmSize)
+        try c.encode(Runtime ?? "", forKey: .Runtime)
+        try c.encode(Isolation ?? "", forKey: .Isolation)
+        try c.encode(CpuShares ?? 0, forKey: .CpuShares)
+        try c.encode(Memory ?? 0, forKey: .Memory)
+        try c.encode(NanoCpus ?? 0, forKey: .NanoCpus)
+        try c.encode(CgroupParent ?? "", forKey: .CgroupParent)
+        try c.encode(BlkioWeight ?? 0, forKey: .BlkioWeight)
+        try c.encode(BlkioWeightDevice, forKey: .BlkioWeightDevice)
+        try c.encode(BlkioDeviceReadBps, forKey: .BlkioDeviceReadBps)
+        try c.encode(BlkioDeviceWriteBps, forKey: .BlkioDeviceWriteBps)
+        try c.encode(BlkioDeviceReadIOps, forKey: .BlkioDeviceReadIOps)
+        try c.encode(BlkioDeviceWriteIOps, forKey: .BlkioDeviceWriteIOps)
+        try c.encode(CpuPeriod ?? 0, forKey: .CpuPeriod)
+        try c.encode(CpuQuota ?? 0, forKey: .CpuQuota)
+        try c.encode(CpuRealtimePeriod ?? 0, forKey: .CpuRealtimePeriod)
+        try c.encode(CpuRealtimeRuntime ?? 0, forKey: .CpuRealtimeRuntime)
+        try c.encode(CpusetCpus ?? "", forKey: .CpusetCpus)
+        try c.encode(CpusetMems ?? "", forKey: .CpusetMems)
+        try c.encode(Devices, forKey: .Devices)
+        try c.encode(DeviceCgroupRules, forKey: .DeviceCgroupRules)
+        try c.encode(DeviceRequests, forKey: .DeviceRequests)
+        try c.encode(MemoryReservation ?? 0, forKey: .MemoryReservation)
+        try c.encode(MemorySwap ?? 0, forKey: .MemorySwap)
+        try c.encode(MemorySwappiness, forKey: .MemorySwappiness)
+        try c.encode(OomKillDisable, forKey: .OomKillDisable)  // false until started, then null: see the inspect route
+        try c.encode(PidsLimit, forKey: .PidsLimit)
+        try c.encode(Ulimits, forKey: .Ulimits)
+        try c.encode(CpuCount ?? 0, forKey: .CpuCount)
+        try c.encode(CpuPercent ?? 0, forKey: .CpuPercent)
+        try c.encode(IOMaximumIOps ?? 0, forKey: .IOMaximumIOps)
+        try c.encode(IOMaximumBandwidth ?? 0, forKey: .IOMaximumBandwidth)
+        try c.encode(MaskedPaths, forKey: .MaskedPaths)
+        try c.encode(ReadonlyPaths, forKey: .ReadonlyPaths)
+        // Sent only when the request set them, as moby does.
+        try c.encodeIfPresent(Mounts, forKey: .Mounts)
+        try c.encodeIfPresent(Tmpfs, forKey: .Tmpfs)
+        try c.encodeIfPresent(Sysctls, forKey: .Sysctls)
+        try c.encodeIfPresent(StorageOpt, forKey: .StorageOpt)
+        try c.encodeIfPresent(Init, forKey: .Init)
     }
 }
 
@@ -310,7 +394,19 @@ struct ContainerNetworkSettings: Content {
     let Ports: [String: [PortBinding]]?
     let SandboxKey: String?
     let Networks: [String: ContainerEndpointSettings]?
+    /// Not a key of moby's `NetworkSettings` (it belongs to a create request's
+    /// `NetworkingConfig`): kept for callers, not encoded.
     let EndpointsConfig: [String: ContainerEndpointSettings]?
+
+    /// moby's keys: the sandbox ones are always there, empty without a network sandbox.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(Bridge, forKey: .Bridge)
+        try container.encode(SandboxID ?? "", forKey: .SandboxID)
+        try container.encode(SandboxKey ?? "", forKey: .SandboxKey)
+        try container.encode(Ports ?? [:], forKey: .Ports)
+        try container.encode(Networks ?? [:], forKey: .Networks)
+    }
 }
 
 /// Address type for SecondaryIPAddresses and SecondaryIPv6Addresses
@@ -395,6 +491,37 @@ struct ContainerConfig: Content {
     let StopSignal: String?
     let StopTimeout: Int?
     let Shell: [String]?
+
+    /// moby's container `Config`: the keys it always sends are there (null or empty when
+    /// unset), and the ones it only sends when set are left out otherwise.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(Hostname ?? "", forKey: .Hostname)
+        try c.encode(Domainname ?? "", forKey: .Domainname)
+        try c.encode(User ?? "", forKey: .User)
+        try c.encode(AttachStdin ?? false, forKey: .AttachStdin)
+        try c.encode(AttachStdout ?? false, forKey: .AttachStdout)
+        try c.encode(AttachStderr ?? false, forKey: .AttachStderr)
+        try c.encodeIfPresent(ExposedPorts, forKey: .ExposedPorts)
+        try c.encode(Tty ?? false, forKey: .Tty)
+        try c.encode(OpenStdin ?? false, forKey: .OpenStdin)
+        try c.encode(StdinOnce ?? false, forKey: .StdinOnce)
+        try c.encode(Env, forKey: .Env)
+        try c.encode(Cmd, forKey: .Cmd)
+        try c.encodeIfPresent(Healthcheck, forKey: .Healthcheck)
+        try c.encodeIfPresent(ArgsEscaped == true ? true : nil, forKey: .ArgsEscaped)
+        try c.encode(Image, forKey: .Image)
+        try c.encode(Volumes, forKey: .Volumes)
+        try c.encode(WorkingDir ?? "", forKey: .WorkingDir)
+        try c.encode(Entrypoint, forKey: .Entrypoint)
+        try c.encodeIfPresent(NetworkDisabled == true ? true : nil, forKey: .NetworkDisabled)
+        try c.encodeIfPresent(MacAddress, forKey: .MacAddress)
+        try c.encodeIfPresent(OnBuild, forKey: .OnBuild)
+        try c.encode(Labels ?? [:], forKey: .Labels)
+        try c.encodeIfPresent(StopSignal, forKey: .StopSignal)
+        try c.encodeIfPresent(StopTimeout, forKey: .StopTimeout)
+        try c.encodeIfPresent(Shell, forKey: .Shell)
+    }
 }
 
 // `/networks` related

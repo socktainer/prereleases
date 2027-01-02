@@ -63,7 +63,10 @@ struct RESTContainerInspect: Content {
     let AppArmorProfile: String
     let ExecIDs: [String]?
     let HostConfig: HostConfig
-    let GraphDriver: ContainerDriverData
+    /// None: Docker's containerd store has no graph driver either, and reports `Storage`.
+    let GraphDriver: ContainerDriverData?
+    /// Where the root filesystem comes from (API 1.52).
+    var Storage: ContainerStorage? = nil
     let SizeRw: Int64?
     let SizeRootFs: Int64?
     let Mounts: [ContainerMountPoint]
@@ -73,4 +76,18 @@ struct RESTContainerInspect: Content {
 
 struct RESTContainerListQuery: Content {
     let all: Bool?
+}
+
+/// moby's `Storage` of an inspected container: the snapshot its root filesystem is.
+struct ContainerStorage: Content {
+    struct RootFSStorage: Content {
+        struct Snapshot: Content {
+            let Name: String
+        }
+        let Snapshot: Snapshot
+    }
+    let RootFS: RootFSStorage
+
+    /// Apple Container gives a container an ext4 block device cloned from the image's.
+    static let appleContainer = ContainerStorage(RootFS: .init(Snapshot: .init(Name: "ext4")))
 }

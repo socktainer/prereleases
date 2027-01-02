@@ -99,10 +99,10 @@ struct ExecIDsTests {
         return ids
     }
 
-    @Test("A container with no exec reports no ExecIDs")
+    @Test("A container with no exec reports empty ExecIDs, as Docker does")
     func noExecIsNull() async throws {
         try await withRoutes(container: makeSnapshot(id: "execids-none")) { app in
-            try #expect(await inspectExecIDs(app, "execids-none") == nil)
+            try #expect(await inspectExecIDs(app, "execids-none") == [])
         }
     }
 
@@ -200,7 +200,7 @@ struct ExecIDsTests {
             config: execConfig(containerId: id, containerHexId: String(repeating: "0", count: 64)))
 
         try await withRoutes(container: makeSnapshot(id: id)) { app in
-            try #expect(await inspectExecIDs(app, id) == nil)
+            try #expect(await inspectExecIDs(app, id) == [])
         }
 
         await ExecManager.shared.remove(id: execId)
