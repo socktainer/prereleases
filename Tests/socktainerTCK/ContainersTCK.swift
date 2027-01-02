@@ -16,7 +16,7 @@ struct ContainersTCK {
                 && $0["Config"]["Labels"]["tck"].string == "1" && $0["Config"]["Env"].array.contains { $0.string == "TCK=1" }
         }
         try await TCK.check("CTR-003", .POST, "/containers/{id}/start", id, expect: 204)
-        try await TCK.check("CTR-004", .POST, "/containers/{id}/start", id, expect: 304, knownIssue: "#612 starting a running container answers 204")  // already started
+        try await TCK.check("CTR-004", .POST, "/containers/{id}/start", id, expect: 304)  // already started
         try await TCK.check("CTR-005", .GET, "/containers/{id}/json", name) {
             $0["State"]["Running"].bool == true && $0["State"]["Status"].string == "running"
                 && $0["NetworkSettings"]["Networks"].keys.isEmpty == false

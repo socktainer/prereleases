@@ -60,9 +60,14 @@ extension ContainerStartRoute {
                 switch try await client.startRun(id: container.id, hexId: eventId, reason: .user) {
                 case .started(let started):
                     generation = started
-                case .alreadyRunning, .superseded:
+                case .alreadyRunning:
                     // The start that launched the run reports it and applies its restart policy.
+                    // 304, as moby answers for a container already started: clients take it
+                    // for a success, and can tell that this request started nothing.
                     req.logger.debug("Container \(id) is already running")
+                    return .notModified
+                case .superseded:
+                    req.logger.debug("Container \(id): start superseded")
                     return .noContent
                 }
             } catch {

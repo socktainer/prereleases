@@ -80,7 +80,8 @@ struct ContainerStartAlreadyRunningTests {
         let generation = await ContainerRestartState.shared.currentGeneration(id: id)
         let broadcaster = EventBroadcaster()
         let client = StaticSnapshotClientMock(snapshot: try snapshot(id, status: .running), startOutcome: .alreadyRunning)
-        try await start(client, id, expect: .noContent, broadcaster: broadcaster)
+        // 304 Not Modified, as Docker answers for a container already started (issue #612).
+        try await start(client, id, expect: .notModified, broadcaster: broadcaster)
         #expect(try await !broadcaster.emittedRecently(id: DockerContainerID.hexId(for: snapshot(id)), action: "start", within: 60))
         #expect(await ContainerRestartState.shared.isCurrent(id: id, generation: generation), "its restart policy still applies")
     }
