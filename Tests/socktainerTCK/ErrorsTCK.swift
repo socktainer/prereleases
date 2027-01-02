@@ -82,8 +82,7 @@ struct ErrorsTCK {
             try await TCK.check(
                 "ERR-063", .POST, "/build", query: ["buildargs": "{not json"], body: file, contentType: "application/x-tar", expect: 400, verify: message)
             try await TCK.check(
-                "ERR-064", .GET, "/events", query: ["since": "not-a-time"], streamSeconds: 4, expect: 400,
-                knownIssue: "#622 an invalid since on /events is not refused", verify: message)
+                "ERR-064", .GET, "/events", query: ["since": "not-a-time"], streamSeconds: 4, expect: 400, verify: message)
             try await TCK.check(
                 "ERR-065", .POST, "/images/{name}/tag", TCK.image, query: ["repo": "INVALID..NAME", "tag": "v1"], expect: 400, verify: message)
             try await TCK.check(

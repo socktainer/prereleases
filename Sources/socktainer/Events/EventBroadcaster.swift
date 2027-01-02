@@ -98,7 +98,9 @@ actor EventBroadcaster {
     /// can skip transitions socktainer's own routes already reported.
     private var recentEvents: [String: Date] = [:]
 
-    func stream() -> AsyncStream<DockerEvent> {
+    /// The events from now on. With `until`, the stream ends by itself at that time (at once
+    /// when it is already past), as `docker events --until` expects.
+    func stream(until: Date? = nil) -> AsyncStream<DockerEvent> {
         let id = UUID()
 
         // Register the continuation synchronously, before returning the stream. The
@@ -111,6 +113,17 @@ actor EventBroadcaster {
         continuations[id] = continuation
         continuation.onTermination = { @Sendable _ in
             Task { await self.removeContinuation(id: id) }
+        }
+        if let until {
+            let remaining = until.timeIntervalSinceNow
+            if remaining <= 0 {
+                continuation.finish()
+            } else {
+                Task {
+                    try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
+                    continuation.finish()
+                }
+            }
         }
         return stream
     }

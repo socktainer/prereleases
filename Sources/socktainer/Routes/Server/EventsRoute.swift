@@ -11,6 +11,17 @@ struct EventsRoute: RouteCollection {
 }
 
 extension EventsRoute {
+    /// The time a `since` or `until` value names: a Unix timestamp, an RFC 3339 date, or a
+    /// duration counted back from now (`10m`). A value that is none of these is a 400, with
+    /// moby's wording.
+    static func time(_ value: String?, parameter: String) throws -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        guard let date = DockerBuildFilterUtility.parseUntilFilter(value) else {
+            throw Abort(.badRequest, reason: "invalid value for '\(parameter)': invalid timestamp \"\(value)\"")
+        }
+        return date
+    }
+
     static func handler(client: ClientHealthCheckProtocol) -> @Sendable (Request) async throws -> Response {
         { req in
 
@@ -19,7 +30,11 @@ extension EventsRoute {
             }
             // Decoded before the subscription: a malformed filter is a 400, not an open stream.
             let filter = try EventFilter(param: req.query["filters"] as String?)
-            let stream = await broadcaster.stream()
+            // `since` is validated but replays nothing: no event history is kept. `until` ends
+            // the stream, so a window that is already over answers and closes at once.
+            _ = try EventsRoute.time(req.query["since"] as String?, parameter: "since")
+            let until = try EventsRoute.time(req.query["until"] as String?, parameter: "until")
+            let stream = await broadcaster.stream(until: until)
 
             let response = Response(status: .ok)
             response.headers.add(name: .contentType, value: "application/json")

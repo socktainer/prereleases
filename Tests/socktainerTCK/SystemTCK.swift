@@ -64,8 +64,7 @@ struct SystemTCK {
         // A time window that is over ends the stream by itself.
         let now = Int(Date().timeIntervalSince1970)
         try await TCK.check(
-            "SYS-011", .GET, "/events", query: ["since": "\(now - 2)", "until": "\(now)"], streamSeconds: 5,
-            knownIssue: "#616 /events ignores until: the stream never ends"
+            "SYS-011", .GET, "/events", query: ["since": "\(now - 2)", "until": "\(now)"], streamSeconds: 5
         ) { $0.ended }
     }
 
